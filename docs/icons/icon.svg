@@ -1,24 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Academic Study Record — Solar Icon">
   <defs>
-    <radialGradient id="orb" cx="66%" cy="22%" r="78%">
-      <stop offset="0%" stop-color="#fffdf9"/>
-      <stop offset="100%" stop-color="#f6e1c4"/>
+    <radialGradient id="daylight" cx="66%" cy="22%" r="82%" fx="66%" fy="22%">
+      <stop offset="0%" stop-color="#fffef9"/>
+      <stop offset="56%" stop-color="#f9ebcf"/>
+      <stop offset="82%" stop-color="#f5dfba"/>
+      <stop offset="100%" stop-color="#ebd0a3"/>
+    </radialGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#fff8e3" stop-opacity="0.96"/>
+      <stop offset="48%" stop-color="#f3c978" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#e69f38" stop-opacity="0.06"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#e69f38" stop-opacity="0.34"/>
+      <stop offset="62%" stop-color="#e69f38" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#e69f38" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#orb)"/>
-  <rect x="6" y="6" width="500" height="500" rx="112" fill="none" stroke="#e3c79e" stroke-width="10"/>
-  <rect x="20" y="20" width="472" height="472" rx="102" fill="none" stroke="#ffffff" stroke-opacity="0.52" stroke-width="14"/>
-  <g transform="translate(76, 76) scale(15)" fill="none" stroke="#b44c28" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="12" cy="12" r="4.3"/>
-    <line x1="18.50" y1="12.00" x2="20.35" y2="12.00"/>
-    <line x1="16.60" y1="16.60" x2="17.90" y2="17.90"/>
-    <line x1="12.00" y1="18.50" x2="12.00" y2="20.35"/>
-    <line x1="7.40" y1="16.60" x2="6.10" y2="17.90"/>
-    <line x1="5.50" y1="12.00" x2="3.65" y2="12.00"/>
-    <line x1="7.40" y1="7.40" x2="6.10" y2="6.10"/>
-    <line x1="12.00" y1="5.50" x2="12.00" y2="3.65"/>
-    <line x1="16.60" y1="7.40" x2="17.27" y2="6.73"/>
-    <ellipse cx="12" cy="12" rx="10.2" ry="3.1" transform="rotate(-28 12 12)" stroke-opacity="0.55"/>
-    <path d="M18.9 3.1v3.2m-1.6-1.6h3.2"/>
+
+  <!-- Rounded tile with luminous warm daylight orb & delicate inner highlight ring -->
+  <rect x="6" y="6" width="500" height="500" rx="116" fill="url(#daylight)" stroke="#dec08e" stroke-width="6"/>
+  <rect x="26" y="26" width="460" height="460" rx="98" fill="none" stroke="#ffffff" stroke-opacity="0.58" stroke-width="6"/>
+
+  <!-- Soft ambient solar halo -->
+  <circle cx="256" cy="256" r="168" fill="url(#halo)"/>
+
+  <!-- Back half of tilted ecliptic orbit -->
+  <g transform="rotate(-26 256 256)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 60 256 A 196 68 0 0 1 452 256" stroke="#b64b2c" stroke-opacity="0.38" stroke-width="9"/>
+    <circle cx="330" cy="193" r="14" fill="#3a5a78" stroke="#fffef9" stroke-width="5"/>
   </g>
+
+  <!-- Minimal geometric sun rays -->
+  <g fill="none" stroke="#b64b2c" stroke-width="11" stroke-linecap="round">
+    <line x1="256" y1="92" x2="256" y2="128"/>
+    <line x1="256" y1="384" x2="256" y2="420"/>
+    <line x1="92" y1="256" x2="128" y2="256"/>
+    <line x1="384" y1="256" x2="420" y2="256"/>
+    <line x1="140" y1="140" x2="165" y2="165"/>
+    <line x1="347" y1="347" x2="372" y2="372"/>
+    <line x1="372" y1="140" x2="347" y2="165"/>
+    <line x1="165" y1="347" x2="140" y2="372"/>
+  </g>
+
+  <!-- Solar disc with golden core glow -->
+  <circle cx="256" cy="256" r="90" fill="url(#coreGlow)" stroke="#b64b2c" stroke-width="14"/>
+  <circle cx="256" cy="256" r="46" fill="#e69f38" fill-opacity="0.32" stroke="#e69f38" stroke-width="6" stroke-opacity="0.72"/>
+
+  <!-- Front half of tilted ecliptic orbit -->
+  <g transform="rotate(-26 256 256)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 452 256 A 196 68 0 0 1 60 256" stroke="#b64b2c" stroke-width="11.5"/>
+    <!-- Orbiting Earth dot on the front ecliptic -->
+    <circle cx="118" cy="304" r="19" fill="#1f6f67" stroke="#fffef9" stroke-width="6"/>
+  </g>
+
+  <!-- Crisp 4-point astronomical star sparkles -->
+  <path d="M 398 92 Q 402 118 428 122 Q 402 126 398 152 Q 394 126 368 122 Q 394 118 398 92 Z" fill="#b64b2c"/>
+  <path d="M 118 370 Q 120 386 136 388 Q 120 390 118 406 Q 116 390 100 388 Q 116 386 118 370 Z" fill="#e69f38"/>
 </svg>

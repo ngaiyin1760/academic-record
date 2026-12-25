@@ -3,7 +3,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'study-record-v3';
+const CACHE_NAME = 'study-record-v4';
 
 const PRECACHE_PATHS = [
   './',
@@ -14,22 +14,23 @@ const PRECACHE_PATHS = [
   './mase.html',
   './analytics.html',
   './search.html',
-  './site.webmanifest?v=2',
-  './favicon.ico?v=2',
+  './site.webmanifest?v=3',
+  './favicon.ico?v=3',
   './shared/study-styles.css',
   './shared/study-mobile.css',
   './shared/hub.css',
   './shared/degree-app.js',
+  './shared/analytics-app.js',
   './shared/hub-shell.js',
   './fonts/JetBrainsMono-Variable.woff2',
   './fonts/JetBrainsMono-Variable-Italic.woff2',
-  './icons/apple-touch-icon.png?v=2',
-  './icons/favicon-32.png?v=2',
-  './icons/icon-192.png?v=2',
-  './icons/icon-512.png?v=2',
-  './icons/icon-maskable-512.png?v=2',
-  './icons/icon.svg?v=2',
-  './icons/icon-maskable.svg?v=2'
+  './icons/apple-touch-icon.png?v=3',
+  './icons/favicon-32.png?v=3',
+  './icons/icon-192.png?v=3',
+  './icons/icon-512.png?v=3',
+  './icons/icon-maskable-512.png?v=3',
+  './icons/icon.svg?v=3',
+  './icons/icon-maskable.svg?v=3'
 ];
 
 function resolveScoped(relPath) {

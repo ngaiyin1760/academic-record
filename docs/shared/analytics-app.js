@@ -1,6 +1,6 @@
-/* Cross-Subject Performance Observatory — Strengths, Friction Patterns & Playbook.
+/* Cross-Subject Institutional Diagnostic & Improvement Plan (7 Interactive SVG Charts).
  * Reads window.CROSS_ANALYTICS_DATA injected by AcademicRecord/build.py.
- * Focused strictly on subject-level performance, repeatable advantages, and recurring drag.
+ * Focused strictly on repeatable strengths, recurring friction, statistical confidence, and action.
  */
 (() => {
   'use strict';
@@ -10,16 +10,18 @@
   if (!DATA || !root) return;
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  const code = c => `<code class="cc-code">${esc(c)}</code>`;
 
   const SUBJECTS = DATA.subjects || [];
   const STYLES = DATA.styles || [];
   const COURSES = DATA.courses || [];
   const TERMS = DATA.terms || [];
+  const PLANNED_2027 = DATA.planned2027 || [];
   const SUBJ_BY_ID = Object.fromEntries(SUBJECTS.map(s => [s.id, s]));
   const STYLE_BY_ID = Object.fromEntries(STYLES.map(s => [s.id, s]));
 
   const TIER_META = {
-    peak:     { label: 'Peak',     cls: 'tp-peak',     rank: 4, color: '#17211f' },
+    peak:     { label: 'Peak',     cls: 'tp-peak',     rank: 4, color: '#14211e' },
     strong:   { label: 'Strong',   cls: 'tp-strong',   rank: 3, color: '#24736f' },
     solid:    { label: 'Solid',    cls: 'tp-solid',    rank: 2, color: '#a97025' },
     drag:     { label: 'Drag',     cls: 'tp-drag',     rank: 1, color: '#bf4d31' },
@@ -27,109 +29,79 @@
   };
 
   const FRICTION_META = {
-    'qualitative':        { label: 'Qualitative / Essay', cls: 'fc-qual' },
-    'exam-heavy':         { label: 'Closed-Book Exam',    cls: 'fc-exam' },
-    'term-overload':      { label: 'Credit Overload',     cls: 'fc-load' },
-    'specialized-rubric': { label: 'Specialized Rubric',  cls: 'fc-rubric' },
+    'qualitative':        { label: 'Qualitative / Essay', cls: 'fc-qual',   color: '#bf4d31' },
+    'exam-heavy':         { label: 'Closed-Book Exam',    cls: 'fc-exam',   color: '#7a4b2a' },
+    'term-overload':      { label: 'Credit Overload',     cls: 'fc-load',   color: '#a97025' },
+    'specialized-rubric': { label: 'Specialized Rubric',  cls: 'fc-rubric', color: '#5b5b9e' },
   };
 
   const ASSESSED = COURSES.filter(c => c.tier !== 'ungraded');
   const pct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : 0);
   const psCount = list => list.filter(c => c.tier === 'peak' || c.tier === 'strong').length;
+  const peakCount = list => list.filter(c => c.tier === 'peak').length;
   const dragCount = list => list.filter(c => c.tier === 'drag').length;
 
-  // Compute subject stats sorted by Peak+Strong % descending (tie-break by Peak %)
+  // 95% Wilson Score Confidence Interval (returns [low%, high%])
+  function wilsonCI(k, n, z = 1.959964) {
+    if (n <= 0) return [0, 0];
+    const p = k / n;
+    const z2 = z * z;
+    const denom = 1 + z2 / n;
+    const center = (p + z2 / (2 * n)) / denom;
+    const half = (z / denom) * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n));
+    return [Math.max(0, (center - half) * 100), Math.min(100, (center + half) * 100)];
+  }
+
+  const BASELINE_PS = pct(psCount(ASSESSED), ASSESSED.length); // 68%
+  const BASELINE_EXACT = ASSESSED.length ? (psCount(ASSESSED) / ASSESSED.length) * 100 : 0;
+
+  // Subject stats sorted by Peak+Strong % descending (tie-break Peak %)
   const SUBJ_STATS = SUBJECTS.map(s => {
     const all = COURSES.filter(c => c.subjectId === s.id);
     const asd = all.filter(c => c.tier !== 'ungraded');
-    const peak = asd.filter(c => c.tier === 'peak').length;
+    const peak = peakCount(asd);
     const strong = asd.filter(c => c.tier === 'strong').length;
     const solid = asd.filter(c => c.tier === 'solid').length;
-    const drag = asd.filter(c => c.tier === 'drag').length;
+    const drag = dragCount(asd);
     const ungraded = all.length - asd.length;
-    const psRate = pct(peak + strong, asd.length);
+    const ps = peak + strong;
+    const psRate = pct(ps, asd.length);
+    const peakRate = pct(peak, asd.length);
     const dragRate = pct(drag, asd.length);
-    return { ...s, all, asd, peak, strong, solid, drag, ungraded, psRate, dragRate };
-  }).sort((a, b) => (b.psRate - a.psRate) || (pct(b.peak, b.asd.length) - pct(a.peak, a.asd.length)));
+    const floorRate = 100 - dragRate;
+    const [ciLo, ciHi] = wilsonCI(ps, asd.length);
+    const netDelta = psRate - BASELINE_PS;
+    return { ...s, all, asd, peak, strong, solid, drag, ungraded, ps, psRate, peakRate, dragRate, floorRate, ciLo, ciHi, netDelta };
+  }).sort((a, b) => (b.netDelta - a.netDelta) || (b.peakRate - a.peakRate));
 
-  // Global KPI stats
-  const overallPsRate = pct(psCount(ASSESSED), ASSESSED.length);
   const strongestSubj = SUBJ_STATS[0];
-  const appliedList = ASSESSED.filter(c => c.assessmentStyle === 'applied-project');
-  const examQualList = ASSESSED.filter(c => c.assessmentStyle === 'exam-heavy' || c.assessmentStyle === 'qualitative-essay');
-  const appliedEdge = pct(psCount(appliedList), appliedList.length) - pct(psCount(examQualList), examQualList.length);
   const highestDragSubj = [...SUBJ_STATS].sort((a, b) => (b.dragRate - a.dragRate) || (b.drag - a.drag))[0];
+  const appliedList = ASSESSED.filter(c => c.assessmentStyle === 'applied-project');
+  const quantList = ASSESSED.filter(c => c.assessmentStyle === 'quant-mixed');
+  const examQualList = ASSESSED.filter(c => c.assessmentStyle === 'exam-heavy' || c.assessmentStyle === 'qualitative-essay');
+  const appliedPs = pct(psCount(appliedList), appliedList.length);
+  const quantPs = pct(psCount(quantList), quantList.length);
+  const examQualPs = pct(psCount(examQualList), examQualList.length);
+  const appliedEdge = appliedPs - examQualPs;
 
-  // Advantages & Disadvantages evidence cards (strictly derived from live course data)
-  const ADVANTAGES = [
-    {
-      id: 'quant-fin',
-      title: 'Quant Modelling, Derivatives & Optimization',
-      desc: 'Pricing formulas, stochastic/bond math, credit models, and convex optimization consistently finish near the top across HKU, Cambridge, and Berkeley.',
-      courses: COURSES.filter(c => ['fina0301', 'fina0104', 'fina0804', 'mfin29', 'mfin10', 'optimization', 'mfin34'].includes(c.id)),
-      note: 'Zero drag entries in Derivatives/Fixed Income/Optimization across 15 years.',
-    },
-    {
-      id: 'stats-ml',
-      title: 'Statistics, Econometrics & Applied ML / NLP',
-      desc: 'Empirical estimation, probability, deep learning, and end-to-end NLP pipelines reliably convert into Peak/Strong results whenever graded on measurable accuracy.',
-      courses: COURSES.filter(c => ['stat1301', 'stat1323', 'econ0701', 'mfin3', 'comp7404', 'dasc7606', 'icom6044', 'dasc7600', 'dsml', 'python'].includes(c.id)),
-      note: 'Both Capstone A+ (`DASC7600`) and ML lab courses (`ENGIN 236B/235A`) hit top tier.',
-    },
-    {
-      id: 'capstones',
-      title: 'End-to-End Capstones & Systems Projects',
-      desc: 'Multi-week deliverables with real datasets, codebases, slide decks, and iterative feedback produce your single highest Peak+Strong conversion rate.',
-      courses: COURSES.filter(c => c.assessmentStyle === 'applied-project' && (c.tier === 'peak' || c.tier === 'strong')).slice(0, 12),
-      allSubset: appliedList,
-      note: `${psCount(appliedList)} / ${appliedList.length} (${pct(psCount(appliedList), appliedList.length)}%) applied/project courses finish Peak or Strong.`,
-    },
-    {
-      id: 'phys-eng',
-      title: 'First-Principles Physical Engineering',
-      desc: 'Mechanics, thermodynamics, energy grids, and semiconductor device physics translate cleanly from math/finance intuition — almost every course hits Peak/Strong.',
-      courses: COURSES.filter(c => c.subjectId === 'energy-mech' && c.id !== 'phys0003').concat(COURSES.filter(c => c.id === 'fabrication')),
-      note: 'All 9 Berkeley Energy/Mechanics courses + GAA Fabrication (`ENGIN 282`) finished A / A+ (98–100%).',
-    },
-  ];
+  const DRAG_COURSES = ASSESSED.filter(c => c.tier === 'drag');
+  // Note: A course can have multiple friction tags; Pareto counts primary/all drag occurrences cleanly
+  const PARETO_DRIVERS = Object.keys(FRICTION_META).map(id => {
+    const hits = DRAG_COURSES.filter(c => (c.frictionTags || []).includes(id));
+    return { id, ...FRICTION_META[id], count: hits.length, courses: hits };
+  }).sort((a, b) => b.count - a.count);
+  const paretoTotal = PARETO_DRIVERS.reduce((s, d) => s + d.count, 0) || 1;
+  let cum = 0;
+  PARETO_DRIVERS.forEach(d => { cum += d.count; d.cumPct = Math.round((cum / paretoTotal) * 100); });
 
-  const DISADVANTAGES = [
-    {
-      id: 'qual-essay',
-      title: 'Qualitative, Historical & Essay-Weighted Rubrics',
-      desc: 'Subjective writing, historical short-answers, and broad common-core rubrics account for a disproportionate share of your lowest marks across every school.',
-      courses: COURSES.filter(c => c.frictionTags.includes('qualitative') && (c.tier === 'drag' || c.tier === 'solid')),
-      note: 'Includes `MFIN21` (32% vs 69 avg), `MFIN33` (59% vs 64), `CCGL9010` (B+), `CAES1904` (B+), `CCST9015` (B), `ECON0607` (B+).',
-    },
-    {
-      id: 'closed-exam',
-      title: 'Closed-Book Unseen Finance / Accounting Exams',
-      desc: 'Pure timed memorization or high-variance 100% finals consistently underperform coursework-backed and open-book quantitative formats.',
-      courses: COURSES.filter(c => c.assessmentStyle === 'exam-heavy' && (c.tier === 'drag' || c.tier === 'solid')),
-      note: 'Notice Michaelmas MFin (`MFIN7` 59%, `MFIN9` 58%) and HKU timed finals (`FINA0501`, `FINA0106`, `FINA0102` B+).',
-    },
-    {
-      id: 'overload',
-      title: 'High-Concurrency / Credit-Overload Terms',
-      desc: 'When simultaneous deadlines stack above sustainable bandwidth, even core quantitative subjects dip noticeably below baseline — then rebound sharply next term.',
-      courses: COURSES.filter(c => c.frictionTags.includes('term-overload')),
-      note: 'Clearest clusters: HKU Y2S1 (36 cr overload: 3.65 GPA), MFin Michaelmas exam crunch, and Fall 2026 3-concurrent peak.',
-    },
-    {
-      id: 'spec-rubric',
-      title: 'Unfamiliar Specialized Rubrics',
-      desc: 'Even with high absolute grades (A), domain-specific grading conventions outside core mechanics/ML produce your only sub-95% Berkeley outliers.',
-      courses: COURSES.filter(c => c.frictionTags.includes('specialized-rubric')),
-      note: 'Only 2 Berkeley courses below 95%: `ENGIN 281` (94.3%) and `ENGIN 222` (90.7%) — both heavily specialized materials/imaging rubrics.',
-    },
-  ];
-
-  // Interactive UI State
   const state = {
-    activeSubj: strongestSubj ? strongestSubj.id : 'quant-fin',
-    activeCell: null, // { subj, style }
-    m4Tab: 'friction', // 'friction' | 'peaks' | 'overload'
-    frictionFilter: 'all', // 'all' | 'qualitative' | 'exam-heavy' | 'term-overload' | 'specialized-rubric'
+    activeSubj: strongestSubj ? strongestSubj.id : 'energy-mech',
+    radarShowPS: true,
+    radarShowPeak: true,
+    quadSubj: strongestSubj ? strongestSubj.id : 'energy-mech',
+    activeCell: null,
+    m4Tab: 'friction',
+    frictionFilter: 'all',
     expSubj: 'all',
     expTier: 'all',
     expStyle: 'all',
@@ -143,14 +115,55 @@
     return `<span class="tier-pill ${m.cls}">${esc(m.label)}</span>`;
   }
 
-  function courseChips(list, limit = 10) {
+  function courseChips(list, limit = 8) {
     const shown = list.slice(0, limit);
-    const chips = shown.map(c =>
+    return shown.map(c =>
       `<a class="course-chip" href="${esc(c.href)}" style="--c:${esc(c.accent)}" title="${esc(c.title)} · ${esc(c.resultLabel)}">` +
       `<b>${esc(c.code)}</b> <span>${esc(c.resultLabel.split(' ')[0])}</span></a>`
+    ).join('') + (list.length > limit ? `<span class="course-chip more">+${list.length - limit} more</span>` : '');
+  }
+
+  // ===== CHART 1: Diverging Net Advantage vs Personal Baseline SVG (95% Wilson CI) =====
+  function renderChart1Diverging() {
+    const W = 700, L = 142, R = 64, T = 26, B = 32, rowH = 38;
+    const H = T + B + SUBJ_STATS.length * rowH;
+    const minD = -80, maxD = 50;
+    const x = v => L + ((v - minD) / (maxD - minD)) * (W - L - R);
+    const x0 = x(0);
+    const ticks = [-60, -40, -20, 0, 20, 40].map(v =>
+      `<line x1="${x(v)}" x2="${x(v)}" y1="${T - 6}" y2="${H - B}" stroke="${v === 0 ? '#14211e' : 'rgba(20,33,30,.10)'}" stroke-width="${v === 0 ? 1.6 : 1}" stroke-dasharray="${v === 0 ? '0' : '3 3'}"/>` +
+      `<text x="${x(v)}" y="${H - 12}" text-anchor="middle" fill="${v === 0 ? '#14211e' : '#65706a'}" font-family="JetBrains Mono, monospace" font-size="8.5" font-weight="${v === 0 ? 700 : 500}">${v === 0 ? 'Base ' + BASELINE_PS + '%' : (v > 0 ? '+' + v + 'pp' : v + 'pp')}</text>`
     ).join('');
-    const more = list.length > limit ? `<span class="course-chip more">+${list.length - limit} more</span>` : '';
-    return chips + more;
+
+    const rows = SUBJ_STATS.map((s, i) => {
+      const cy = T + i * rowH + rowH / 2;
+      const isAct = state.activeSubj === s.id;
+      const col = s.netDelta >= 0 ? '#24736f' : '#bf4d31';
+      const loD = Math.max(minD, s.ciLo - BASELINE_EXACT);
+      const hiD = Math.min(maxD, s.ciHi - BASELINE_EXACT);
+      const xBar = x(s.netDelta);
+      const bx = Math.min(x0, xBar), bw = Math.max(Math.abs(xBar - x0), 2);
+      const lblX = s.netDelta >= 0 ? Math.max(x(hiD), xBar) + 7 : Math.min(x(loD), xBar) - 7;
+      const anchor = s.netDelta >= 0 ? 'start' : 'end';
+      const dStr = `${s.netDelta > 0 ? '+' : ''}${s.netDelta}pp`;
+      return `<g class="div-row ${isAct ? 'active' : ''}" data-subj="${esc(s.id)}" style="cursor:pointer">
+        <title>${esc(s.label)}: ${s.psRate}% P+S (${dStr} vs ${BASELINE_PS}% base) · 95% Wilson CI [${Math.round(s.ciLo)}%, ${Math.round(s.ciHi)}%] · n=${s.asd.length}</title>
+        <rect x="0" y="${cy - rowH / 2 + 2}" width="${W}" height="${rowH - 4}" fill="${isAct ? 'rgba(20,33,30,0.055)' : 'transparent'}" rx="2"/>
+        <text x="${L - 10}" y="${cy - 2}" text-anchor="end" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">${esc(s.short)}</text>
+        <text x="${L - 10}" y="${cy + 9}" text-anchor="end" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="7.2">n=${s.asd.length} · ${s.psRate}%</text>
+        <rect x="${bx}" y="${cy - 7}" width="${bw}" height="14" fill="${col}" opacity="${isAct ? 0.92 : 0.72}" rx="1.5"/>
+        <line x1="${x(loD)}" x2="${x(hiD)}" y1="${cy}" y2="${cy}" stroke="#14211e" stroke-width="1.3" opacity="0.72"/>
+        <line x1="${x(loD)}" x2="${x(loD)}" y1="${cy - 4}" y2="${cy + 4}" stroke="#14211e" stroke-width="1.3" opacity="0.72"/>
+        <line x1="${x(hiD)}" x2="${x(hiD)}" y1="${cy - 4}" y2="${cy + 4}" stroke="#14211e" stroke-width="1.3" opacity="0.72"/>
+        <circle cx="${xBar}" cy="${cy}" r="3.6" fill="#faf8f2" stroke="${col}" stroke-width="2"/>
+        <text x="${lblX}" y="${cy + 3}" text-anchor="${anchor}" fill="${col}" font-family="JetBrains Mono, monospace" font-size="8.2" font-weight="700">${dStr}</text>
+      </g>`;
+    }).join('');
+
+    return `<div class="chart-canvas"><svg class="diag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diverging net advantage chart vs 68 percent personal baseline with 95 percent Wilson confidence intervals">
+      ${ticks}${rows}
+    </svg></div>
+    <div class="chart-cap"><span>Whiskers = 95% Wilson CI (wider whisker flags small-sample variance, e.g. Silicon/Bio n=4)</span><span>Click any row → inspect full dossier</span></div>`;
   }
 
   function renderSubjDetail(subjId) {
@@ -165,9 +178,9 @@
     ).join('');
     return `<div class="detail-head">
         <div><span class="eyebrow">SUBJECT DOSSIER · ${s.all.length} COURSES</span><h4>${esc(s.label)}</h4></div>
-        <span class="ps-badge" style="--c:${esc(s.accent)}">${s.psRate}% P+S</span>
+        <span class="ps-badge" style="--c:${s.netDelta >= 0 ? '#24736f' : '#bf4d31'}">${s.psRate}% P+S</span>
       </div>
-      <p class="detail-blurb">${esc(s.blurb)}</p>
+      <p class="detail-blurb">${esc(s.blurb)} <strong>95% Wilson CI:</strong> ${Math.round(s.ciLo)}%–${Math.round(s.ciHi)}%.</p>
       <div class="detail-mini-stats">
         <div><span>Peak</span><b>${s.peak}</b></div>
         <div><span>Strong</span><b>${s.strong}</b></div>
@@ -177,75 +190,409 @@
       <div class="subj-detail-list">${rows}</div>`;
   }
 
+  // ===== CHART 2: 8-Axis Capability Radar SVG (2 Toggleable Polygons) =====
+  function renderChart2Radar() {
+    const W = 420, H = 370, cx = 210, cy = 188, R = 122;
+    const order = ['energy-mech', 'quant-fin', 'stats-econ', 'ml-compute', 'corp-fin', 'silicon-bio', 'econ-strat', 'qual-design']
+      .map(id => SUBJ_STATS.find(s => s.id === id)).filter(Boolean);
+    const N = order.length;
+    const pt = (idx, val) => {
+      const ang = -Math.PI / 2 + (idx * 2 * Math.PI) / N;
+      const r = (val / 100) * R;
+      return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+    };
+    const rings = [25, 50, 75, 100].map(v => {
+      const r = (v / 100) * R;
+      return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(20,33,30,.10)"/>` +
+        `<text x="${cx + 4}" y="${cy - r + 10}" fill="#7f8781" font-family="JetBrains Mono, monospace" font-size="7.5">${v}%</text>`;
+    }).join('');
+    const baseRing = `<circle cx="${cx}" cy="${cy}" r="${(BASELINE_PS / 100) * R}" fill="none" stroke="#14211e" stroke-opacity="0.45" stroke-dasharray="4 4"/>`;
+    const spokes = order.map((s, i) => {
+      const [ox, oy] = pt(i, 100);
+      const [lx, ly] = pt(i, 121);
+      const anchor = Math.abs(lx - cx) < 16 ? 'middle' : lx > cx ? 'start' : 'end';
+      return `<line x1="${cx}" y1="${cy}" x2="${ox}" y2="${oy}" stroke="rgba(20,33,30,.11)"/>
+        <g data-subj-jump="${esc(s.id)}" style="cursor:pointer">
+          <title>${esc(s.label)}: ${s.psRate}% P+S · ${s.peakRate}% Peak</title>
+          <text x="${lx}" y="${ly + 3}" text-anchor="${anchor}" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="8.2" font-weight="700">${esc(s.short)}</text>
+          <text x="${lx}" y="${ly + 13}" text-anchor="${anchor}" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="7">${s.psRate}%</text>
+        </g>`;
+    }).join('');
+
+    const polyPS = order.map((s, i) => pt(i, s.psRate).map(v => v.toFixed(1)).join(',')).join(' ');
+    const polyPeak = order.map((s, i) => pt(i, s.peakRate).map(v => v.toFixed(1)).join(',')).join(' ');
+    const dotsPS = state.radarShowPS ? order.map((s, i) => {
+      const [dx, dy] = pt(i, s.psRate);
+      return `<circle cx="${dx}" cy="${dy}" r="3.4" fill="#24736f" stroke="#faf8f2" stroke-width="1.2"/>`;
+    }).join('') : '';
+    const dotsPeak = state.radarShowPeak ? order.map((s, i) => {
+      const [dx, dy] = pt(i, s.peakRate);
+      return `<circle cx="${dx}" cy="${dy}" r="3.2" fill="#bf4d31" stroke="#faf8f2" stroke-width="1.2"/>`;
+    }).join('') : '';
+
+    return `<div class="legend-toggle-row">
+      <button type="button" class="legend-btn ${state.radarShowPS ? 'active' : ''}" data-radar="ps"><i class="lg-dot" style="background:#24736f"></i>Peak+Strong %</button>
+      <button type="button" class="legend-btn ${state.radarShowPeak ? 'active' : ''}" data-radar="peak"><i class="lg-dot" style="background:#bf4d31"></i>Peak Ceiling %</button>
+      <span class="lg-ref">--- ${BASELINE_PS}% base</span>
+    </div>
+    <div class="chart-canvas"><svg class="diag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="8-axis capability radar comparing Peak+Strong and Peak Ceiling percentages">
+      ${rings}${baseRing}${spokes}
+      ${state.radarShowPS ? `<polygon points="${polyPS}" fill="rgba(36,115,111,0.20)" stroke="#24736f" stroke-width="2.1"/>` : ''}
+      ${state.radarShowPeak ? `<polygon points="${polyPeak}" fill="rgba(191,77,49,0.12)" stroke="#bf4d31" stroke-width="1.8" stroke-dasharray="5 3"/>` : ''}
+      ${dotsPS}${dotsPeak}
+    </svg></div>`;
+  }
+
+  // ===== CHART 3: Strength × Reliability Quadrant Scatter SVG =====
+  function renderChart3Quadrant() {
+    const W = 440, H = 370, L = 48, R = 22, T = 26, B = 44;
+    const x = v => L + ((v - 40) / 65) * (W - L - R);   // Floor: 40–105%
+    const y = v => T + ((108 - v) / 108) * (H - T - B); // P+S: 0–108%
+    const xMid = x(75), yMid = y(BASELINE_PS);
+
+    const grid = [50, 75, 100].map(v =>
+      `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - B}" stroke="rgba(20,33,30,.08)"/>` +
+      `<text x="${x(v)}" y="${H - B + 14}" text-anchor="middle" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="8">${v}%</text>`
+    ).join('') + [0, 25, 50, 75, 100].map(v =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(20,33,30,.08)"/>` +
+      `<text x="${L - 7}" y="${y(v) + 3}" text-anchor="end" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="8">${v}%</text>`
+    ).join('');
+
+    // Explicit non-overlapping label nudges + tiny tie-break offsets for overlapping (89%, 89%) dots
+    const NUDGE = {
+      'energy-mech': [-4, 24],
+      'quant-fin':   [-38, -2],
+      'stats-econ':  [40, -1],
+      'ml-compute':  [0, 22],
+      'corp-fin':    [0, -17],
+      'silicon-bio': [0, -14],
+      'econ-strat':  [0, 19],
+      'qual-design': [8, -14],
+    };
+    const TIE_OFFSET = {
+      'quant-fin':  [-1.6, 1.4],
+      'stats-econ': [1.6, -1.4],
+    };
+
+    const bubbles = SUBJ_STATS.map(s => {
+      const [ox, oy] = TIE_OFFSET[s.id] || [0, 0];
+      const cx = x(Math.max(42, Math.min(100, s.floorRate + ox)));
+      const cy = y(Math.max(0, Math.min(100, s.psRate + oy)));
+      const r = 6.5 + Math.sqrt(s.asd.length) * 2.5;
+      const isAct = state.quadSubj === s.id;
+      const col = s.psRate >= BASELINE_PS && s.floorRate >= 75 ? '#24736f' : s.psRate >= BASELINE_PS ? '#a97025' : s.floorRate >= 75 ? '#34647a' : '#bf4d31';
+      const [nx, ny] = NUDGE[s.id] || [0, -14];
+      return `<g class="quad-pt" data-quad="${esc(s.id)}" style="cursor:pointer">
+        <title>${esc(s.label)}: Floor ${s.floorRate}% (100%−${s.dragRate}% drag) · P+S ${s.psRate}% · n=${s.asd.length}</title>
+        <circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}" fill-opacity="${isAct ? 0.90 : 0.62}" stroke="${isAct ? '#14211e' : '#faf8f2'}" stroke-width="${isAct ? 2.4 : 1.5}"/>
+        <text x="${cx + nx}" y="${cy + ny}" text-anchor="middle" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="7.2" font-weight="700">${esc(s.short)}</text>
+      </g>`;
+    }).join('');
+
+    return `<div class="chart-canvas"><svg class="diag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Strength versus Reliability quadrant scatter plot">
+      <rect x="${xMid}" y="${T}" width="${W - R - xMid}" height="${yMid - T}" fill="rgba(36,115,111,0.06)"/>
+      <rect x="${L}" y="${yMid}" width="${xMid - L}" height="${H - B - yMid}" fill="rgba(191,77,49,0.06)"/>
+      ${grid}
+      <line x1="${xMid}" x2="${xMid}" y1="${T}" y2="${H - B}" stroke="#14211e" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+      <line x1="${L}" x2="${W - R}" y1="${yMid}" y2="${yMid}" stroke="#14211e" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+      <text x="${xMid + 8}" y="${T + 12}" text-anchor="start" fill="#1b5954" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700">CORE MOAT</text>
+      <text x="${L + 6}" y="${T + 12}" text-anchor="start" fill="#7e5a1d" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700">HIGH-VARIANCE UPSIDE</text>
+      <text x="${W - R - 6}" y="${H - B - 6}" text-anchor="end" fill="#34647a" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700">SAFE FLOOR</text>
+      <text x="${L + 6}" y="${H - B - 6}" text-anchor="start" fill="#9c3420" font-family="JetBrains Mono, monospace" font-size="6.8" font-weight="700">CONSISTENT FRICTION</text>
+      ${bubbles}
+      <text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" fill="#4f5a54" font-family="JetBrains Mono, monospace" font-size="7.8">Floor Protection (100% − Drag %)</text>
+      <text x="12" y="${(T + H - B) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(T + H - B) / 2})" fill="#4f5a54" font-family="JetBrains Mono, monospace" font-size="7.8">Excellence (Peak+Strong %)</text>
+    </svg></div>
+    <div id="quad-callout" class="quad-callout">${renderQuadCallout(state.quadSubj)}</div>`;
+  }
+
+  function renderQuadCallout(subjId) {
+    const s = SUBJ_STATS.find(x => x.id === subjId);
+    if (!s) return '';
+    const quad = s.psRate >= BASELINE_PS && s.floorRate >= 75 ? 'Core Moat' : s.psRate >= BASELINE_PS ? 'High-Variance Upside' : s.floorRate >= 75 ? 'Safe Floor' : 'Consistent Friction';
+    return `<div><b>${esc(s.label)}</b> · <span class="quad-tag">${quad}</span><small>Floor ${s.floorRate}% · P+S ${s.psRate}% (${s.ps}/${s.asd.length}) · Drag ${s.drag} · CI ${Math.round(s.ciLo)}–${Math.round(s.ciHi)}%</small></div>
+      <button type="button" class="link-btn" data-jump-subj="${esc(s.id)}">Open dossier ↑</button>`;
+  }
+
+  // ===== CHART 4: Assessment-Style Lift Dumbbell SVG =====
+  function renderChart4Dumbbell() {
+    const rows = [
+      { label: 'ALL ASSESSED', app: appliedPs, qm: quantPs, eq: examQualPs, n: ASSESSED.length },
+    ];
+    SUBJ_STATS.forEach(s => {
+      const a = s.asd.filter(c => c.assessmentStyle === 'applied-project');
+      const q = s.asd.filter(c => c.assessmentStyle === 'quant-mixed');
+      const e = s.asd.filter(c => c.assessmentStyle === 'exam-heavy' || c.assessmentStyle === 'qualitative-essay');
+      const present = (a.length > 0 ? 1 : 0) + (q.length > 0 ? 1 : 0) + (e.length > 0 ? 1 : 0);
+      if (present >= 2) {
+        rows.push({
+          label: s.short,
+          app: a.length ? pct(psCount(a), a.length) : null,
+          qm: q.length ? pct(psCount(q), q.length) : null,
+          eq: e.length ? pct(psCount(e), e.length) : null,
+          n: s.asd.length,
+        });
+      }
+    });
+
+    const W = 740, L = 112, R = 76, T = 28, B = 28, rowH = 34;
+    const H = T + B + rows.length * rowH;
+    const x = v => L + (v / 100) * (W - L - R);
+    const grid = [0, 25, 50, 75, 100].map(v =>
+      `<line x1="${x(v)}" x2="${x(v)}" y1="${T - 6}" y2="${H - B}" stroke="rgba(20,33,30,.09)" stroke-dasharray="${v === 50 ? '3 3' : '0'}"/>` +
+      `<text x="${x(v)}" y="${H - 10}" text-anchor="middle" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="8">${v}%</text>`
+    ).join('');
+
+    const body = rows.map((r, i) => {
+      const cy = T + i * rowH + rowH / 2;
+      const vals = [r.app, r.qm, r.eq].filter(v => v !== null);
+      const lo = Math.min(...vals), hi = Math.max(...vals);
+      const lift = (r.app !== null && r.eq !== null) ? r.app - r.eq : hi - lo;
+      const isAll = i === 0;
+      return `<g>
+        ${isAll ? `<rect x="0" y="${cy - rowH / 2 + 2}" width="${W}" height="${rowH - 4}" fill="rgba(20,33,30,0.045)" rx="2"/>` : ''}
+        <text x="${L - 10}" y="${cy + 3}" text-anchor="end" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="${isAll ? 8.6 : 8}" font-weight="700">${esc(r.label)}</text>
+        <line x1="${x(lo)}" x2="${x(hi)}" y1="${cy}" y2="${cy}" stroke="#14211e" stroke-opacity="0.32" stroke-width="2.4"/>
+        ${r.eq !== null ? `<circle cx="${x(r.eq)}" cy="${cy}" r="5" fill="#bf4d31" stroke="#faf8f2" stroke-width="1.3"><title>${esc(r.label)} Exam/Qual: ${r.eq}% P+S</title></circle>` : ''}
+        ${r.qm !== null ? `<circle cx="${x(r.qm)}" cy="${cy}" r="5" fill="#a97025" stroke="#faf8f2" stroke-width="1.3"><title>${esc(r.label)} Quant/Mixed: ${r.qm}% P+S</title></circle>` : ''}
+        ${r.app !== null ? `<circle cx="${x(r.app)}" cy="${cy}" r="5.5" fill="#24736f" stroke="#faf8f2" stroke-width="1.3"><title>${esc(r.label)} Applied/Project: ${r.app}% P+S</title></circle>` : ''}
+        <text x="${W - R + 12}" y="${cy + 3}" fill="${lift >= 25 ? '#24736f' : '#4f5a54'}" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700">${lift >= 0 ? '+' : ''}${lift}pp Δ</text>
+      </g>`;
+    }).join('');
+
+    return `<div class="chart-canvas"><svg class="diag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Assessment style lift dumbbell chart">
+      ${grid}${body}
+    </svg></div>
+    <div class="chart-cap">
+      <span class="leg-inline"><i style="background:#24736f"></i>Applied/Project &nbsp;<i style="background:#a97025"></i>Quant/Mixed &nbsp;<i style="background:#bf4d31"></i>Exam/Qual</span>
+      <span>Overall Applied vs Exam/Qual lift: <b>+${appliedEdge} pp</b></span>
+    </div>`;
+  }
+
+  // ===== CHART 5: Dual-Axis Friction Root-Cause Pareto Chart SVG =====
+  function renderChart5Pareto() {
+    const W = 720, H = 250, L = 46, R = 48, T = 26, B = 50;
+    const maxC = Math.max(...PARETO_DRIVERS.map(d => d.count), 1) + 2;
+    const slotW = (W - L - R) / PARETO_DRIVERS.length;
+    const barW = Math.min(82, slotW * 0.56);
+    const yL = v => T + ((maxC - v) / maxC) * (H - T - B);
+    const yR = v => T + ((100 - v) / 100) * (H - T - B);
+
+    const grid = [0, 25, 50, 75, 100].map(v =>
+      `<line x1="${L}" x2="${W - R}" y1="${yR(v)}" y2="${yR(v)}" stroke="rgba(20,33,30,.08)" stroke-dasharray="${v === 50 ? '3 3' : '0'}"/>` +
+      `<text x="${W - R + 7}" y="${yR(v) + 3}" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="8">${v}%</text>`
+    ).join('');
+
+    const bars = PARETO_DRIVERS.map((d, i) => {
+      const cx = L + slotW * i + slotW / 2;
+      const isAct = state.frictionFilter === d.id;
+      const bh = (H - B) - yL(d.count);
+      return `<g class="pareto-bar" data-pareto="${esc(d.id)}" style="cursor:pointer">
+        <title>${esc(d.label)}: ${d.count} drag-tagged occurrences (${d.cumPct}% cumulative). Click to filter ledger below.</title>
+        <rect x="${cx - barW / 2}" y="${yL(d.count)}" width="${barW}" height="${bh}" fill="${d.color}" opacity="${isAct ? 1 : 0.78}" stroke="${isAct ? '#14211e' : 'none'}" stroke-width="2" rx="2"/>
+        <text x="${cx}" y="${yL(d.count) - 6}" text-anchor="middle" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">${d.count}</text>
+        <text x="${cx}" y="${H - B + 16}" text-anchor="middle" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700">${esc(d.label)}</text>
+      </g>`;
+    }).join('');
+
+    const cumPts = PARETO_DRIVERS.map((d, i) => [L + slotW * i + slotW / 2, yR(d.cumPct)]);
+    const cumPath = cumPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    const cumDots = cumPts.map((p, i) =>
+      `<circle cx="${p[0]}" cy="${p[1]}" r="4.2" fill="#faf8f2" stroke="#bf4d31" stroke-width="2"/>` +
+      `<text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700">${PARETO_DRIVERS[i].cumPct}%</text>`
+    ).join('');
+
+    return `<div class="chart-canvas"><svg class="diag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dual-axis friction root-cause Pareto chart">
+      ${grid}${bars}
+      <path d="${cumPath}" fill="none" stroke="#bf4d31" stroke-width="2.1"/>
+      ${cumDots}
+      <text x="12" y="${(T + H - B) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(T + H - B) / 2})" fill="#4f5a54" font-family="JetBrains Mono, monospace" font-size="7.5">Drag Occurrences</text>
+      <text x="${W - 10}" y="${(T + H - B) / 2}" text-anchor="middle" transform="rotate(90 ${W - 10} ${(T + H - B) / 2})" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="7.5">Cumulative %</text>
+    </svg></div>
+    <div class="chart-cap"><span>Click any bar to filter the Friction Audit Ledger below · courses may carry multiple drivers</span><span>${DRAG_COURSES.length} drag courses total (${paretoTotal} tagged driver hits)</span></div>`;
+  }
+
+  // ===== CHART 6: Workload Compression vs. Performance SVG =====
+  function renderChart6Workload() {
+    const bands = [
+      { id: 'low',      label: 'Light (1–2)',    sub: 'Focused sprint' },
+      { id: 'standard', label: 'Standard (3–4)', sub: 'Sustainable core' },
+      { id: 'heavy',    label: 'Heavy (5)',      sub: 'Peak load' },
+      { id: 'overload', label: 'Overload (6–7)', sub: 'Bandwidth cliff' },
+    ].map(b => {
+      const ts = TERMS.filter(t => t.loadBand === b.id && t.assessedCount > 0 && t.psRate !== null);
+      const meanPs = ts.length ? Math.round(ts.reduce((s, t) => s + t.psRate, 0) / ts.length) : 0;
+      const meanDrag = ts.length ? Math.round(ts.reduce((s, t) => s + (t.dragRate || 0), 0) / ts.length) : 0;
+      const minPs = ts.length ? Math.min(...ts.map(t => t.psRate)) : 0;
+      const maxPs = ts.length ? Math.max(...ts.map(t => t.psRate)) : 0;
+      return { ...b, ts, meanPs, meanDrag, minPs, maxPs };
+    });
+
+    const W = 720, H = 250, L = 46, R = 26, T = 26, B = 48;
+    const slotW = (W - L - R) / bands.length;
+    const barW = Math.min(76, slotW * 0.48);
+    const y = v => T + ((108 - v) / 108) * (H - T - B);
+    const grid = [0, 25, 50, 75, 100].map(v =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(20,33,30,.08)" stroke-dasharray="${v === BASELINE_PS ? '4 4' : '0'}"/>` +
+      `<text x="${L - 7}" y="${y(v) + 3}" text-anchor="end" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="8">${v}%</text>`
+    ).join('');
+
+    const content = bands.map((b, i) => {
+      const cx = L + slotW * i + slotW / 2;
+      const bh = y(0) - y(b.meanPs);
+      const col = b.id === 'low' || b.id === 'standard' ? '#24736f' : b.id === 'heavy' ? '#a97025' : '#bf4d31';
+      const dots = b.ts.map((t, ti) => {
+        const jx = cx + (ti - (b.ts.length - 1) / 2) * 10;
+        return `<a href="${esc(t.href)}"><circle cx="${jx}" cy="${y(t.psRate)}" r="4" fill="${t.accent}" stroke="#faf8f2" stroke-width="1.2"><title>${esc(t.degreeShort)} · ${esc(t.label)}: ${t.psRate}% P+S (${t.coursesCount} courses)</title></circle></a>`;
+      }).join('');
+      return `<g>
+        <rect x="${cx - barW / 2}" y="${y(b.meanPs)}" width="${barW}" height="${bh}" fill="${col}" opacity="0.26" stroke="${col}" stroke-width="1.5" rx="2"/>
+        <line x1="${cx}" x2="${cx}" y1="${y(b.maxPs)}" y2="${y(b.minPs)}" stroke="#14211e" stroke-opacity="0.45" stroke-width="1.2"/>
+        ${dots}
+        <text x="${cx}" y="${Math.min(y(b.meanPs), y(b.maxPs)) - 8}" text-anchor="middle" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="8.8" font-weight="700">${b.meanPs}% avg</text>
+        <text x="${cx}" y="${H - B + 15}" text-anchor="middle" fill="#14211e" font-family="JetBrains Mono, monospace" font-size="7.8" font-weight="700">${esc(b.label)}</text>
+        <text x="${cx}" y="${H - B + 26}" text-anchor="middle" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="6.8">n=${b.ts.length} terms · ${b.meanDrag}% drag</text>
+      </g>`;
+    }).join('');
+
+    return `<div class="chart-canvas"><svg class="diag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Workload compression versus performance by term load band">
+      ${grid}${content}
+    </svg></div>
+    <div class="chart-cap"><span>Dots = individual completed terms (hover for detail, click → term dossier)</span><span>Whiskers = min–max term P+S % inside each load band</span></div>`;
+  }
+
+  // ===== CHART 7: 15-Year Consistency Control Chart & 3-Term Rolling Trend SVG =====
+  function renderChart7Control() {
+    const pts = TERMS.filter(t => t.assessedCount > 0 && t.peakStrongPct !== null);
+    const rolling = pts.map((_, i) => {
+      const slice = pts.slice(Math.max(0, i - 2), i + 1);
+      return slice.reduce((s, p) => s + p.peakStrongPct, 0) / slice.length;
+    });
+    const W = 820, H = 270, L = 46, R = 24, T = 30, B = 68;
+    const x = i => L + (i / Math.max(pts.length - 1, 1)) * (W - L - R);
+    const y = v => T + ((105 - v) / 105) * (H - T - B);
+    const bandTop = y(Math.min(100, BASELINE_PS + 18)), bandBot = y(Math.max(0, BASELINE_PS - 18));
+
+    const grid = [0, 25, 50, 75, 100].map(v =>
+      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(20,33,30,.08)"/>` +
+      `<text x="${L - 7}" y="${y(v) + 3}" text-anchor="end" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="8">${v}%</text>`
+    ).join('');
+    const lineRaw = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.peakStrongPct).toFixed(1)}`).join(' ');
+    const lineRoll = rolling.map((v, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+
+    const dots = pts.map((p, i) => {
+      const lbl = p.shortLabel.replace('MDASC ', 'MD ').replace('MFin ', 'MF ');
+      const showLbl = i % 2 === 0 || i === pts.length - 1 || p.dragCount >= 2;
+      const isDip = p.peakStrongPct <= 40;
+      return `<g class="rebound-pt" data-href="${esc(p.href)}" style="cursor:pointer">
+        <title>${esc(p.degreeShort)} · ${esc(p.label)}: ${p.peakStrongPct}% P+S (${p.peakStrongCount}/${p.assessedCount}, ${p.dragCount} drag) · 3-term avg ${Math.round(rolling[i])}%</title>
+        <circle cx="${x(i)}" cy="${y(p.peakStrongPct)}" r="${isDip ? 6 : 4.5}" fill="${p.accent}" stroke="#faf8f2" stroke-width="1.6"/>
+        ${isDip ? `<text x="${x(i)}" y="${y(p.peakStrongPct) + 15}" text-anchor="middle" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="7.2" font-weight="700">${p.peakStrongPct}%</text>` : ''}
+        ${showLbl ? `<text x="${x(i)}" y="${H - B + 14}" text-anchor="end" transform="rotate(-36 ${x(i)} ${H - B + 14})" fill="#4f5a54" font-family="JetBrains Mono, monospace" font-size="7.2">${esc(lbl)}</text>` : ''}
+      </g>`;
+    }).join('');
+
+    return `<div class="cadence-wrap"><svg class="rebound-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="15-year consistency control chart with 3-term rolling trend">
+      <rect x="${L}" y="${bandTop}" width="${W - L - R}" height="${bandBot - bandTop}" fill="rgba(36,115,111,0.08)"/>
+      <line x1="${L}" x2="${W - R}" y1="${y(BASELINE_PS)}" y2="${y(BASELINE_PS)}" stroke="#24736f" stroke-opacity="0.55" stroke-dasharray="4 4"/>
+      ${grid}
+      <path d="${lineRaw}" fill="none" stroke="rgba(20,33,30,0.38)" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="${lineRoll}" fill="none" stroke="#14211e" stroke-width="2.5" stroke-linejoin="round"/>
+      ${dots}
+    </svg></div>
+    <div class="rebound-callouts">
+      <div class="rc-pill"><b>Y2S1 → Y3S1</b><span>36 cr overload dip (33% P+S) → surged to <b>100% P+S</b> next term.</span></div>
+      <div class="rc-pill"><b>MFin Mich → Capstone</b><span>Exam crunch (40% P+S) → ${code('MFIN26')} <b>80/100</b> (+8 vs avg).</span></div>
+      <div class="rc-pill"><b>MDASC Y1 → Capstone</b><span>Early coding B+ → ${code('DASC7600')} <b>A+</b> (NLP QWK 0.798).</span></div>
+      <div class="rc-pill"><b>Sp ’26 → Su ’26</b><span>Specialized rubric (${code('ENGIN 281')} 94.3%) → <b>100% P+S</b> rebound.</span></div>
+    </div>`;
+  }
+
+  // ===== Clean Advantages & Disadvantages Cards (NO raw backticks!) =====
+  const ADVANTAGES = [
+    {
+      title: 'Quant Modelling, Derivatives & Optimization',
+      desc: 'Pricing formulas, fixed income math, credit models, and convex optimization consistently convert near the top across HKU, Cambridge, and Berkeley.',
+      courses: COURSES.filter(c => ['fina0301', 'fina0104', 'fina0804', 'mfin29', 'mfin10', 'optimization', 'mfin34'].includes(c.id)),
+      noteHtml: 'Zero drag entries in Derivatives, Fixed Income, or Optimization across 15 years.',
+    },
+    {
+      title: 'Statistics, Econometrics & Applied ML / NLP',
+      desc: 'Empirical estimation, probability, deep learning, and end-to-end NLP pipelines hit Peak/Strong whenever graded on measurable accuracy.',
+      courses: COURSES.filter(c => ['stat1301', 'stat1323', 'econ0701', 'mfin3', 'comp7404', 'dasc7606', 'icom6044', 'dasc7600', 'dsml', 'python'].includes(c.id)),
+      noteHtml: `Capstone ${code('DASC7600')} A+ and ML labs ${code('ENGIN 236B')} / ${code('235A')} all hit top tier.`,
+    },
+    {
+      title: 'End-to-End Capstones & Systems Projects',
+      desc: 'Multi-week deliverables with real datasets, codebases, and iterative feedback produce your highest Peak+Strong conversion rate.',
+      courses: appliedList.filter(c => c.tier === 'peak' || c.tier === 'strong').slice(0, 10),
+      noteHtml: `${psCount(appliedList)} / ${appliedList.length} (${appliedPs}%) applied/project courses finish Peak or Strong.`,
+    },
+    {
+      title: 'First-Principles Physical Engineering',
+      desc: 'Mechanics, thermodynamics, energy grids, and device fabrication translate cleanly from math/finance intuition — nearly spotless results.',
+      courses: COURSES.filter(c => (c.subjectId === 'energy-mech' && c.id !== 'phys0003') || c.id === 'fabrication'),
+      noteHtml: `All 9 Berkeley Energy/Mechanics courses + ${code('ENGIN 282')} finished A / A+ (98–100%).`,
+    },
+  ];
+
+  const DISADVANTAGES = [
+    {
+      title: 'Qualitative, Historical & Essay-Weighted Rubrics',
+      desc: 'Subjective writing, historical short-answers, and broad common-core rubrics drive a disproportionate share of your lowest marks.',
+      courses: COURSES.filter(c => c.frictionTags.includes('qualitative') && (c.tier === 'drag' || c.tier === 'solid')),
+      noteHtml: `Key hits: ${code('MFIN21')} (32% vs 69 avg), ${code('MFIN33')} (59%), ${code('CCGL9010')} (B+), ${code('CCST9015')} (B).`,
+    },
+    {
+      title: 'Closed-Book Unseen Finance / Accounting Exams',
+      desc: 'Timed memorization and high-variance 100% finals underperform coursework-backed and open-book quantitative formats.',
+      courses: COURSES.filter(c => c.assessmentStyle === 'exam-heavy' && (c.tier === 'drag' || c.tier === 'solid')),
+      noteHtml: `Includes MFin Michaelmas (${code('MFIN7')} 59%, ${code('MFIN9')} 58%) and ${code('FINA0501')} / ${code('FINA0106')} / ${code('FINA0102')} (B+).`,
+    },
+    {
+      title: 'High-Concurrency / Credit-Overload Terms',
+      desc: 'When simultaneous deadlines stack above sustainable bandwidth, even core quantitative courses dip below baseline before rebounding.',
+      courses: COURSES.filter(c => c.frictionTags.includes('term-overload')),
+      noteHtml: `Clearest clusters: HKU Y2S1 (36 cr), MFin Michaelmas crunch, and Fall 2026 3-concurrent peak.`,
+    },
+    {
+      title: 'Unfamiliar Specialized Rubrics',
+      desc: 'Domain-specific grading conventions outside core mechanics and ML account for your only sub-95% Berkeley scores.',
+      courses: COURSES.filter(c => c.frictionTags.includes('specialized-rubric')),
+      noteHtml: `Only 2 Berkeley courses below 95%: ${code('ENGIN 281')} (94.3%) and ${code('ENGIN 222')} (90.7%).`,
+    },
+  ];
+
   function renderCellDetail(cell) {
     if (!cell) {
       return `<div class="detail-head"><div><span class="eyebrow">CELL INSPECTOR</span><h4>Click any matrix cell</h4></div></div>
-        <p class="detail-blurb">Inspect the exact courses sitting at any intersection of Subject Family and Assessment Style — showing why applied/quant formats outperform exam-heavy and qualitative ones inside the same topic area.</p>`;
+        <p class="detail-blurb">Inspect the exact courses sitting at any intersection of Subject Family and Assessment Style.</p>`;
     }
     const s = SUBJ_BY_ID[cell.subj];
     const st = STYLE_BY_ID[cell.style];
     const matches = COURSES.filter(c => c.subjectId === cell.subj && c.assessmentStyle === cell.style && c.tier !== 'ungraded')
       .sort((a, b) => TIER_META[b.tier].rank - TIER_META[a.tier].rank);
     const rate = pct(psCount(matches), matches.length);
-    const rows = matches.map(c =>
-      `<a class="subj-detail-row" href="${esc(c.href)}" style="--c:${esc(c.accent)}">
-        <div class="sdr-main"><b>${esc(c.code)}</b> <span>${esc(c.shortTitle)}</span><small>${esc(c.degreeShort)} · ${esc(c.termLabel)}</small></div>
-        <div class="sdr-right"><span class="sdr-res">${esc(c.resultLabel)}</span>${tierPill(c.tier)}</div>
-      </a>`
-    ).join('');
     return `<div class="detail-head">
         <div><span class="eyebrow">${esc(s.short)} × ${esc(st.short)}</span><h4>${esc(st.label)} (${matches.length})</h4></div>
         <span class="ps-badge" style="--c:${rate >= 70 ? '#24736f' : rate >= 45 ? '#a97025' : '#bf4d31'}">${rate}% P+S</span>
       </div>
-      <div class="subj-detail-list">${rows || '<p class="detail-blurb">No assessed courses in this cell.</p>'}</div>`;
+      <div class="subj-detail-list">${matches.map(c =>
+        `<a class="subj-detail-row" href="${esc(c.href)}" style="--c:${esc(c.accent)}">
+          <div class="sdr-main"><b>${esc(c.code)}</b> <span>${esc(c.shortTitle)}</span><small>${esc(c.degreeShort)} · ${esc(c.termLabel)}</small></div>
+          <div class="sdr-right"><span class="sdr-res">${esc(c.resultLabel)}</span>${tierPill(c.tier)}</div>
+        </a>`
+      ).join('') || '<p class="detail-blurb">No assessed courses in this cell.</p>'}</div>`;
   }
 
-  function renderM4Body() {
-    if (state.m4Tab === 'peaks') {
-      const peaks = ASSESSED.filter(c => c.tier === 'peak')
-        .sort((a, b) => (b.score || 0) - (a.score || 0) || (b.sortYm - a.sortYm));
-      return `<div class="m4-lead">All <b>${peaks.length}</b> Peak-tier courses across 15 years — notice how heavily concentrated they are in Quant Finance, Econometrics, Applied ML/NLP, and Engineering.</div>
-        <div class="table-scroll"><table class="audit-table">
-          <thead><tr><th>Course</th><th>Subject</th><th>Style</th><th>Term</th><th>Outcome</th><th>Tier</th></tr></thead>
-          <tbody>${peaks.map(c => `<tr class="clickable-row" data-href="${esc(c.href)}">
-            <td><b style="color:${esc(c.accent)}">${esc(c.code)}</b> · ${esc(c.shortTitle)}</td>
-            <td>${esc(SUBJ_BY_ID[c.subjectId].short)}</td>
-            <td>${esc((STYLE_BY_ID[c.assessmentStyle] || { short: c.assessmentStyle }).short)}</td>
-            <td>${esc(c.termLabel)}</td>
-            <td><b>${esc(c.resultLabel)}</b></td>
-            <td>${tierPill(c.tier)}</td>
-          </tr>`).join('')}</tbody>
-        </table></div>`;
-    }
-    if (state.m4Tab === 'overload') {
-      const heavyTerms = [...TERMS].filter(t => t.assessedCount >= 3).sort((a, b) => (a.peakStrongPct ?? 100) - (b.peakStrongPct ?? 100));
-      return `<div class="m4-lead">Terms with <b>≥3 assessed courses</b>, ranked lowest-to-highest Peak+Strong %. High concurrency reliably lowers peak conversion, then rebounds the next term.</div>
-        <div class="table-scroll"><table class="audit-table">
-          <thead><tr><th>Term</th><th>Courses</th><th>Units</th><th>Peak + Strong</th><th>Drag</th><th>Check</th></tr></thead>
-          <tbody>${heavyTerms.map(t => `<tr class="clickable-row" data-href="${esc(t.href)}">
-            <td><b style="color:${esc(t.accent)}">${esc(t.shortLabel)}</b> · ${esc(t.label)}</td>
-            <td>${t.assessedCount} assessed</td>
-            <td>${t.units != null ? esc(t.units) + ' ' + esc(t.unitLabel) : '—'}</td>
-            <td><b>${t.peakStrongPct != null ? t.peakStrongPct + '%' : '—'}</b> (${t.peakStrongCount}/${t.assessedCount})</td>
-            <td>${t.dragCount > 0 ? `<span class="tier-pill tp-drag">${t.dragCount} drag</span>` : `<span class="tier-pill tp-strong">0</span>`}</td>
-            <td><span class="link-mini">Term →</span></td>
-          </tr>`).join('')}</tbody>
-        </table></div>`;
-    }
-    // Friction & Drag tab
+  function renderM4Ledger() {
     const baseList = ASSESSED.filter(c => c.tier === 'drag' || (c.frictionTags && c.frictionTags.length > 0 && c.tier === 'solid'));
-    const filtered = state.frictionFilter === 'all'
-      ? baseList
-      : baseList.filter(c => c.frictionTags.includes(state.frictionFilter));
+    const filtered = state.frictionFilter === 'all' ? baseList : baseList.filter(c => c.frictionTags.includes(state.frictionFilter));
     const chips = [
       ['all', `All (${baseList.length})`],
-      ['qualitative', `Qualitative / Essay (${baseList.filter(c => c.frictionTags.includes('qualitative')).length})`],
-      ['exam-heavy', `Closed-Book Exam (${baseList.filter(c => c.frictionTags.includes('exam-heavy')).length})`],
-      ['term-overload', `Credit Overload (${baseList.filter(c => c.frictionTags.includes('term-overload')).length})`],
-      ['specialized-rubric', `Specialized Rubric (${baseList.filter(c => c.frictionTags.includes('specialized-rubric')).length})`],
+      ...Object.entries(FRICTION_META).map(([id, m]) => [id, `${m.label} (${baseList.filter(c => c.frictionTags.includes(id)).length})`]),
     ].map(([id, lbl]) => `<button class="chip ${state.frictionFilter === id ? 'active' : ''}" type="button" data-fric="${id}">${esc(lbl)}</button>`).join('');
-
-    return `<div class="filter-set" style="margin-bottom:10px">${chips}</div>
+    return `<div class="filter-set" style="margin:12px 0 10px">${chips}</div>
       <div class="table-scroll"><table class="audit-table">
         <thead><tr><th>Course</th><th>Subject</th><th>Term</th><th>Outcome</th><th>Tier</th><th>Verified Friction Drivers</th></tr></thead>
         <tbody>${filtered.sort((a, b) => TIER_META[a.tier].rank - TIER_META[b.tier].rank).map(c => `<tr class="clickable-row" data-href="${esc(c.href)}">
@@ -259,45 +606,9 @@
       </table></div>`;
   }
 
-  function renderReboundSvg() {
-    const pts = TERMS.filter(t => t.assessedCount > 0 && t.peakStrongPct !== null);
-    const W = 820, H = 250, L = 46, R = 24, T = 28, B = 64;
-    const x = i => L + (i / Math.max(pts.length - 1, 1)) * (W - L - R);
-    const y = v => T + ((100 - v) / 100) * (H - T - B);
-    const grid = [0, 25, 50, 75, 100].map(v =>
-      `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(23,33,31,.09)" stroke-dasharray="${v === 50 ? '3 3' : '0'}"/>` +
-      `<text x="${L - 7}" y="${y(v) + 3}" text-anchor="end" fill="#65706a" font-family="JetBrains Mono, monospace" font-size="8.5">${v}%</text>`
-    ).join('');
-    const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.peakStrongPct).toFixed(1)}`).join(' ');
-    const areaPath = `${linePath} L ${x(pts.length - 1).toFixed(1)} ${y(0)} L ${x(0).toFixed(1)} ${y(0)} Z`;
-    const dots = pts.map((p, i) => {
-      const lbl = p.shortLabel.replace('MDASC ', 'MD ').replace('MFin ', 'MF ');
-      const showLbl = i % 2 === 0 || i === pts.length - 1 || p.dragCount >= 2 || p.peakStrongPct === 100;
-      const isDip = p.peakStrongPct <= 40;
-      return `<g class="rebound-pt" style="cursor:pointer" data-href="${esc(p.href)}">
-        <title>${esc(p.degreeShort)} · ${esc(p.label)}: ${p.peakStrongPct}% Peak+Strong (${p.peakStrongCount}/${p.assessedCount}, ${p.dragCount} drag)</title>
-        <circle cx="${x(i)}" cy="${y(p.peakStrongPct)}" r="${isDip ? 6.5 : 5}" fill="${p.accent}" stroke="#faf8f2" stroke-width="1.8"/>
-        ${isDip ? `<text x="${x(i)}" y="${y(p.peakStrongPct) + 15}" text-anchor="middle" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="7.5" font-weight="700">${p.peakStrongPct}%</text>` : ''}
-        ${showLbl ? `<text x="${x(i)}" y="${H - B + 15}" text-anchor="end" transform="rotate(-36 ${x(i)} ${H - B + 15})" fill="#4f5a54" font-family="JetBrains Mono, monospace" font-size="7.5">${esc(lbl)}</text>` : ''}
-      </g>`;
-    }).join('');
-    return `<div class="cadence-wrap"><svg class="rebound-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chronological Peak plus Strong rate across 22 completed terms">
-      ${grid}
-      <path d="${areaPath}" fill="rgba(36,115,111,0.08)"/>
-      <path d="${linePath}" fill="none" stroke="#17211f" stroke-width="2" stroke-linejoin="round"/>
-      ${dots}
-    </svg></div>
-    <div class="rebound-callouts">
-      <div class="rc-pill"><b>Y2S1 → Y3S1</b><span>36 cr overload dip (33% P+S) → surged to <b>100% P+S</b> in Y3S1.</span></div>
-      <div class="rc-pill"><b>MFin Mich → Capstone</b><span>Exam crunch (40% P+S) → <b>MFIN26 80/100</b> (+8 vs avg).</span></div>
-      <div class="rc-pill"><b>MDASC Y1 → Capstone</b><span>Early coding dip (B+) → <b>DASC7600 A+</b> (NLP QWK 0.798).</span></div>
-      <div class="rc-pill"><b>Sp ’26 → Su ’26</b><span>Specialized rubric dip (` + 'ENGIN 281' + ` 94.3%) → <b>100% P+S</b> rebound.</span></div>
-    </div>`;
-  }
-
   function filteredExplorerCourses() {
     const q = state.expQ.trim().toLowerCase();
-    let list = COURSES.filter(c => {
+    const list = COURSES.filter(c => {
       if (state.expSubj !== 'all' && c.subjectId !== state.expSubj) return false;
       if (state.expTier !== 'all' && c.tier !== state.expTier) return false;
       if (state.expStyle !== 'all' && c.assessmentStyle !== state.expStyle) return false;
@@ -331,100 +642,72 @@
     </tr>`).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">No matching courses.</td></tr>`;
   }
 
-  // Render full shell
+  // ===== RENDER FULL 8-MODULE DIAGNOSTIC TEAR SHEET =====
   root.innerHTML = `
     <header class="cs-header">
       <div class="cs-head-top">
         <div>
-          <div class="eyebrow">CROSS-SUBJECT PERFORMANCE · STRENGTHS &amp; FRICTION AUDIT</div>
+          <div class="eyebrow">INSTITUTIONAL DIAGNOSTIC · 7 CHARTS · 81 COURSES (2012–2026)</div>
           <h1>Where you win,<br><em>and where friction repeats.</em></h1>
-          <p class="cs-lede">Subject-level consistency across <strong>${COURSES.length} completed courses</strong> (15 years, 2012–2026) — pinpointing repeatable advantages, recurring drag factors, and high-leverage tactics.</p>
+          <p class="cs-lede">Research-grade subject performance diagnostic pinpointing statistically reliable edges, format lifts, friction root causes, workload thresholds, and your Spring 2027 risk forecast.</p>
         </div>
         <button class="btn btn-small" type="button" id="btn-print-cs">Print / save PDF</button>
       </div>
       <div class="kpi-ribbon cs-kpis">
-        <div class="kpi-cell"><span class="kpi-label">Strongest subject family</span><div class="kpi-val">${esc(strongestSubj.short)}</div><span class="kpi-sub">${strongestSubj.psRate}% Peak+Strong (${strongestSubj.peak + strongestSubj.strong}/${strongestSubj.asd.length})</span></div>
-        <div class="kpi-cell"><span class="kpi-label">Overall Peak + Strong</span><div class="kpi-val">${overallPsRate}%</div><span class="kpi-sub">${psCount(ASSESSED)} of ${ASSESSED.length} assessed courses</span></div>
-        <div class="kpi-cell"><span class="kpi-label">Applied / Project edge</span><div class="kpi-val">${appliedEdge >= 0 ? '+' : ''}${appliedEdge}<small>pp</small></div><span class="kpi-sub">${pct(psCount(appliedList), appliedList.length)}% vs ${pct(psCount(examQualList), examQualList.length)}% exam/qual</span></div>
-        <div class="kpi-cell"><span class="kpi-label">Primary recurring drag</span><div class="kpi-val">${esc(highestDragSubj.short)}</div><span class="kpi-sub">${highestDragSubj.dragRate}% drag (${highestDragSubj.drag}/${highestDragSubj.asd.length})</span></div>
+        <div class="kpi-cell"><span class="kpi-label">Core Moat</span><div class="kpi-val">${esc(strongestSubj.short)}</div><span class="kpi-sub">${strongestSubj.psRate}% P+S (${strongestSubj.ps}/${strongestSubj.asd.length})</span></div>
+        <div class="kpi-cell"><span class="kpi-label">Overall Peak+Strong</span><div class="kpi-val">${BASELINE_PS}%</div><span class="kpi-sub">${psCount(ASSESSED)} of ${ASSESSED.length} assessed</span></div>
+        <div class="kpi-cell"><span class="kpi-label">Format Lift</span><div class="kpi-val">+${appliedEdge}<small>pp</small></div><span class="kpi-sub">${appliedPs}% applied vs ${examQualPs}% exam/qual</span></div>
+        <div class="kpi-cell"><span class="kpi-label">Primary Drag</span><div class="kpi-val">${esc(highestDragSubj.short)}</div><span class="kpi-sub">${highestDragSubj.dragRate}% drag (${highestDragSubj.drag}/${highestDragSubj.asd.length})</span></div>
       </div>
-      <nav class="analysis-jump" aria-label="Cross-subject sections">
+      <nav class="analysis-jump" aria-label="Diagnostic sections">
         <span class="aj-label">JUMP TO</span>
         <div class="jump-links">
-          <button type="button" data-jump="mod-01">01 Scorecard</button>
-          <button type="button" data-jump="mod-02">02 Advantages &amp; Drag</button>
-          <button type="button" data-jump="mod-03">03 Subject × Style</button>
-          <button type="button" data-jump="mod-04">04 Peaks &amp; Friction</button>
-          <button type="button" data-jump="mod-05">05 Rebound Curve</button>
-          <button type="button" data-jump="mod-06">06 Explorer</button>
-          <button type="button" data-jump="mod-07">07 Playbook</button>
+          <button type="button" data-jump="mod-01">01 Net Edge</button>
+          <button type="button" data-jump="mod-02">02 Radar &amp; Quadrant</button>
+          <button type="button" data-jump="mod-03">03 Style Lift</button>
+          <button type="button" data-jump="mod-04">04 Friction Pareto</button>
+          <button type="button" data-jump="mod-05">05 Workload Cliff</button>
+          <button type="button" data-jump="mod-06">06 Control Chart</button>
+          <button type="button" data-jump="mod-07">07 Spring ’27 Plan</button>
+          <button type="button" data-jump="mod-08">08 Explorer</button>
         </div>
       </nav>
     </header>
 
     <section class="fig cs-mod" id="mod-01">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">01</span><h2>Subject performance scorecard</h2></div>
-        <div class="fig-note">Click any subject family to inspect every course across 15 years</div>
+        <div class="fig-title"><span class="fig-no">01</span><h2>Chart 1 · Net advantage vs. personal baseline (95% Wilson CI)</h2></div>
+        <div class="fig-note">Centered on ${BASELINE_PS}% overall Peak+Strong rate · click any subject</div>
       </div>
       <div class="subj-score-layout">
-        <div class="subj-score-list" id="subj-score-list">
-          ${SUBJ_STATS.map(s => {
-            const n = Math.max(s.asd.length, 1);
-            return `<button type="button" class="subj-row ${state.activeSubj === s.id ? 'active' : ''}" data-subj="${esc(s.id)}">
-              <div class="sr-top">
-                <span class="sr-name"><i style="background:${esc(s.accent)}"></i>${esc(s.label)}</span>
-                <span class="sr-meta"><b>${s.psRate}%</b> P+S · ${s.asd.length} asd${s.ungraded ? ` (+${s.ungraded})` : ''}</span>
-              </div>
-              <div class="seg-bar" role="img" aria-label="${esc(s.label)}: ${s.peak} peak, ${s.strong} strong, ${s.solid} solid, ${s.drag} drag">
-                ${s.peak ? `<span class="sb-peak" style="width:${(s.peak / n * 100).toFixed(2)}%" title="Peak: ${s.peak}"></span>` : ''}
-                ${s.strong ? `<span class="sb-strong" style="width:${(s.strong / n * 100).toFixed(2)}%" title="Strong: ${s.strong}"></span>` : ''}
-                ${s.solid ? `<span class="sb-solid" style="width:${(s.solid / n * 100).toFixed(2)}%" title="Solid: ${s.solid}"></span>` : ''}
-                ${s.drag ? `<span class="sb-drag" style="width:${(s.drag / n * 100).toFixed(2)}%" title="Drag: ${s.drag}"></span>` : ''}
-              </div>
-              <div class="sr-counts"><span>Peak ${s.peak}</span><span>Strong ${s.strong}</span><span>Solid ${s.solid}</span><span class="${s.drag ? 'c-drag' : ''}">Drag ${s.drag}</span></div>
-            </button>`;
-          }).join('')}
-          <div class="seg-legend">
-            <span><i class="sb-peak"></i>Peak</span><span><i class="sb-strong"></i>Strong</span><span><i class="sb-solid"></i>Solid</span><span><i class="sb-drag"></i>Drag</span>
-          </div>
-        </div>
+        <div id="chart1-wrap">${renderChart1Diverging()}</div>
         <aside class="detail-panel subj-detail-panel" id="subj-detail">${renderSubjDetail(state.activeSubj)}</aside>
       </div>
     </section>
 
     <section class="fig cs-mod" id="mod-02">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">02</span><h2>Consistent advantages vs. consistent disadvantages</h2></div>
-        <div class="fig-note">Repeated cross-subject patterns backed by clickable course evidence</div>
+        <div class="fig-title"><span class="fig-no">02</span><h2>Charts 2 &amp; 3 · Capability radar &amp; reliability quadrant</h2></div>
+        <div class="fig-note">Separate broad consistency from small-sample noise</div>
       </div>
-      <div class="adv-dis-grid">
-        <div class="ad-col">
-          <div class="ad-col-head ad-pos"><span>CONSISTENT ADVANTAGES</span><b>4 Repeatable Edges</b></div>
-          ${ADVANTAGES.map(a => `<article class="ad-card adv-card">
-            <h4>${esc(a.title)}</h4>
-            <p>${esc(a.desc)}</p>
-            <div class="chip-wrap">${courseChips(a.courses, 8)}</div>
-            <small>${esc(a.note)}</small>
-          </article>`).join('')}
+      <div class="diag-two-col">
+        <div class="diag-card">
+          <div class="dc-head"><span class="eyebrow">CHART 2</span><h3>8-Axis Capability Radar</h3></div>
+          <div id="chart2-wrap">${renderChart2Radar()}</div>
         </div>
-        <div class="ad-col">
-          <div class="ad-col-head ad-neg"><span>CONSISTENT DISADVANTAGES</span><b>4 Friction Patterns</b></div>
-          ${DISADVANTAGES.map(d => `<article class="ad-card dis-card">
-            <h4>${esc(d.title)}</h4>
-            <p>${esc(d.desc)}</p>
-            <div class="chip-wrap">${courseChips(d.courses, 8)}</div>
-            <small>${esc(d.note)}</small>
-          </article>`).join('')}
+        <div class="diag-card">
+          <div class="dc-head"><span class="eyebrow">CHART 3</span><h3>Strength × Reliability Quadrant</h3></div>
+          <div id="chart3-wrap">${renderChart3Quadrant()}</div>
         </div>
       </div>
     </section>
 
     <section class="fig cs-mod" id="mod-03">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">03</span><h2>Subject × assessment style matrix</h2></div>
-        <div class="fig-note">Click any cell to see exact courses — Peak+Strong % shifts sharply by format</div>
+        <div class="fig-title"><span class="fig-no">03</span><h2>Chart 4 · Assessment-style lift dumbbell &amp; 8×4 matrix</h2></div>
+        <div class="fig-note">How grading format shifts Peak+Strong % inside the same subject family</div>
       </div>
+      <div class="diag-card" style="margin-bottom:14px">${renderChart4Dumbbell()}</div>
       <div class="cross-layout">
         <div class="matrix-scroll">
           <div class="style-matrix">
@@ -450,27 +733,71 @@
 
     <section class="fig cs-mod" id="mod-04">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">04</span><h2>Peaks &amp; friction audit</h2></div>
-        <div class="segmented" role="tablist">
-          <button type="button" class="seg-btn active" data-m4tab="friction">Recurring Friction</button>
-          <button type="button" class="seg-btn" data-m4tab="peaks">Standout Peaks</button>
-          <button type="button" class="seg-btn" data-m4tab="overload">Term Overload</button>
+        <div class="fig-title"><span class="fig-no">04</span><h2>Chart 5 · Friction root-cause Pareto &amp; evidence ledger</h2></div>
+        <div class="fig-note">Decomposing all ${DRAG_COURSES.length} drag entries · click any bar to filter</div>
+      </div>
+      <div class="diag-card">${renderChart5Pareto()}</div>
+      <div id="m4-ledger">${renderM4Ledger()}</div>
+      <div class="adv-dis-grid" style="margin-top:16px">
+        <div class="ad-col">
+          <div class="ad-col-head ad-pos"><span>CONSISTENT ADVANTAGES</span><b>4 Repeatable Edges</b></div>
+          ${ADVANTAGES.map(a => `<article class="ad-card adv-card"><h4>${esc(a.title)}</h4><p>${esc(a.desc)}</p><div class="chip-wrap">${courseChips(a.courses, 8)}</div><small>${a.noteHtml}</small></article>`).join('')}
+        </div>
+        <div class="ad-col">
+          <div class="ad-col-head ad-neg"><span>CONSISTENT DISADVANTAGES</span><b>4 Friction Patterns</b></div>
+          ${DISADVANTAGES.map(d => `<article class="ad-card dis-card"><h4>${esc(d.title)}</h4><p>${esc(d.desc)}</p><div class="chip-wrap">${courseChips(d.courses, 8)}</div><small>${d.noteHtml}</small></article>`).join('')}
         </div>
       </div>
-      <div id="m4-body">${renderM4Body()}</div>
     </section>
 
     <section class="fig cs-mod" id="mod-05">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">05</span><h2>Performance consistency &amp; rebound curve</h2></div>
-        <div class="fig-note">Within-term Peak+Strong % across 22 completed terms (2012–2026) · click any point → term dossier</div>
+        <div class="fig-title"><span class="fig-no">05</span><h2>Chart 6 · Workload compression vs. performance</h2></div>
+        <div class="fig-note">22 completed terms grouped into 4 concurrency bands exposing the bandwidth cliff</div>
       </div>
-      ${renderReboundSvg()}
+      <div class="diag-card">${renderChart6Workload()}</div>
     </section>
 
     <section class="fig cs-mod" id="mod-06">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">06</span><h2>Cross-subject course explorer</h2></div>
+        <div class="fig-title"><span class="fig-no">06</span><h2>Chart 7 · 15-year consistency control chart &amp; rolling trend</h2></div>
+        <div class="fig-note">Shaded baseline band (${Math.max(0, BASELINE_PS - 18)}–${Math.min(100, BASELINE_PS + 18)}%) · thick line = 3-term rolling average</div>
+      </div>
+      ${renderChart7Control()}
+    </section>
+
+    <section class="fig cs-mod" id="mod-07">
+      <div class="fig-head">
+        <div class="fig-title"><span class="fig-no">07</span><h2>Improvement roadmap &amp; Spring 2027 risk forecast</h2></div>
+        <div class="fig-note">Planned concurrency: ${esc(DATA.springConcurrency || 'peak 3 concurrent')}</div>
+      </div>
+      <div class="playbook-grid" style="margin-bottom:14px">
+        <article class="pb-card" style="--c:#bf4d31"><span class="eyebrow">PROTOCOL 01 · QUALITATIVE / ESSAY</span><h4>Decode rubric + outline checkpoint</h4><p>Submit a structural outline before mid-term and anchor qualitative arguments around explicit scoring criteria and cited frameworks.</p></article>
+        <article class="pb-card" style="--c:#7a4b2a"><span class="eyebrow">PROTOCOL 02 · CLOSED-BOOK EXAM</span><h4>Active-recall drills 14 days out</h4><p>Convert lecture concepts into timed formula/short-answer drills two weeks pre-exam to eliminate variance on high-weight finals.</p></article>
+        <article class="pb-card" style="--c:#a97025"><span class="eyebrow">PROTOCOL 03 · CREDIT OVERLOAD</span><h4>Cap simultaneous heavy tracks at ≤2</h4><p>Front-load project scaffolding during solo/2× weeks before the Spring 2027 3-concurrent peaks hit in late February and mid-March.</p></article>
+        <article class="pb-card" style="--c:#5b5b9e"><span class="eyebrow">PROTOCOL 04 · SPECIALIZED RUBRIC</span><h4>Audit exemplar grading early</h4><p>On ${code('ENGIN 280A')} and ${code('ENGIN 281A')}, inspect early quiz feedback immediately — mirroring the recovery playbook after ${code('ENGIN 281')}.</p></article>
+      </div>
+      <div class="table-scroll"><table class="audit-table">
+        <thead><tr><th>Planned Course</th><th>Start</th><th>Family</th><th>Format</th><th>Hist. Edge</th><th>Forecast</th><th>Prep Tactic</th></tr></thead>
+        <tbody>${PLANNED_2027.map(p => {
+          const s = SUBJ_STATS.find(x => x.id === p.subjectId) || { short: p.subjectId, psRate: 0, asd: [] };
+          const rCls = p.rating === 'high-edge' ? 'tp-strong' : 'tp-solid';
+          return `<tr class="clickable-row" data-href="${esc(p.href)}">
+            <td><b style="color:#bf4d31">${esc(p.code)}</b><br><small style="color:var(--muted)">${esc(p.title)}</small></td>
+            <td style="white-space:nowrap">${esc(p.start)}</td>
+            <td>${esc(s.short)}</td>
+            <td style="max-width:190px">${esc(p.format)}</td>
+            <td style="white-space:nowrap"><b>${s.psRate}%</b> P+S<br><small style="color:var(--muted)">n=${s.asd.length}</small></td>
+            <td><span class="tier-pill ${rCls}">${esc(p.ratingLabel)}</span></td>
+            <td style="min-width:210px">${esc(p.prep)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>
+    </section>
+
+    <section class="fig cs-mod" id="mod-08">
+      <div class="fig-head">
+        <div class="fig-title"><span class="fig-no">08</span><h2>Cross-subject course explorer</h2></div>
         <div class="fig-note" id="exp-summary"></div>
       </div>
       <div class="exp-toolbar">
@@ -508,54 +835,53 @@
         </table>
       </div>
     </section>
-
-    <section class="fig cs-mod" id="mod-07">
-      <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">07</span><h2>Strategic playbook</h2></div>
-        <div class="fig-note">Actionable rules derived from 15 years of repeatable performance evidence</div>
-      </div>
-      <div class="playbook-grid">
-        <article class="pb-card" style="--c:#24736f">
-          <span class="eyebrow">RULE 01 · FORMAT SELECTION</span>
-          <h4>Bias toward applied &amp; quantitative builds</h4>
-          <p>Whenever electives offer project/lab or empirical modelling weighting, your Peak+Strong hit rate jumps by <strong>+${appliedEdge} pp</strong> vs exam-heavy or qualitative formats.</p>
-        </article>
-        <article class="pb-card" style="--c:#bf4d31">
-          <span class="eyebrow">RULE 02 · LOAD GUARDRAIL</span>
-          <h4>Cap concurrent high-friction terms</h4>
-          <p>Every major dip (` + 'Y2S1' + ` 36 cr, Michaelmas crunch, Fall ’26 peak) coincided with stacking deadlines. Cap simultaneous lab/IFA courses to <strong>≤2 heavy tracks</strong> per window.</p>
-        </article>
-        <article class="pb-card" style="--c:#5b5b9e">
-          <span class="eyebrow">RULE 03 · RUBRIC DE-RISKING</span>
-          <h4>Early-audit unfamiliar specialized rubrics</h4>
-          <p>On writing-heavy or niche domain courses (like <strong>ENGIN 281 / 222</strong> or history/policy essays), decode the rubric and submit a structural checkpoint before mid-term.</p>
-        </article>
-        <article class="pb-card" style="--c:#2e668f">
-          <span class="eyebrow">RULE 04 · SPRING 2027 &amp; CAPSTONE</span>
-          <h4>Double down on systems + modelling integration</h4>
-          <p>Your strongest historical lane blends quantitative modelling, ML/optimization, and physical engineering — anchor Spring 2027 &amp; Capstone directly in that intersection.</p>
-        </article>
-      </div>
-    </section>
   `;
 
-  // Wire summary after innerHTML
   renderExplorerBody();
-
-  // Events
   document.getElementById('btn-print-cs')?.addEventListener('click', () => window.print());
 
   root.addEventListener('click', e => {
     const jump = e.target.closest('[data-jump]');
-    if (jump) {
-      document.getElementById(jump.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (jump) { document.getElementById(jump.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    const subjEl = e.target.closest('[data-subj]');
+    if (subjEl) {
+      state.activeSubj = subjEl.dataset.subj;
+      document.getElementById('chart1-wrap').innerHTML = renderChart1Diverging();
+      document.getElementById('subj-detail').innerHTML = renderSubjDetail(state.activeSubj);
       return;
     }
-    const subjBtn = e.target.closest('[data-subj]');
-    if (subjBtn) {
-      state.activeSubj = subjBtn.dataset.subj;
-      root.querySelectorAll('[data-subj]').forEach(el => el.classList.toggle('active', el.dataset.subj === state.activeSubj));
+    const jumpSubj = e.target.closest('[data-jump-subj],[data-subj-jump]');
+    if (jumpSubj) {
+      state.activeSubj = jumpSubj.dataset.jumpSubj || jumpSubj.dataset.subjJump;
+      document.getElementById('chart1-wrap').innerHTML = renderChart1Diverging();
       document.getElementById('subj-detail').innerHTML = renderSubjDetail(state.activeSubj);
+      document.getElementById('mod-01')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const radarBtn = e.target.closest('[data-radar]');
+    if (radarBtn) {
+      if (radarBtn.dataset.radar === 'ps') state.radarShowPS = !state.radarShowPS;
+      if (radarBtn.dataset.radar === 'peak') state.radarShowPeak = !state.radarShowPeak;
+      document.getElementById('chart2-wrap').innerHTML = renderChart2Radar();
+      return;
+    }
+    const quadEl = e.target.closest('[data-quad]');
+    if (quadEl) {
+      state.quadSubj = quadEl.dataset.quad;
+      document.getElementById('chart3-wrap').innerHTML = renderChart3Quadrant();
+      return;
+    }
+    const paretoEl = e.target.closest('[data-pareto]');
+    if (paretoEl) {
+      const id = paretoEl.dataset.pareto;
+      state.frictionFilter = state.frictionFilter === id ? 'all' : id;
+      document.getElementById('m4-ledger').innerHTML = renderM4Ledger();
+      return;
+    }
+    const fricBtn = e.target.closest('[data-fric]');
+    if (fricBtn) {
+      state.frictionFilter = fricBtn.dataset.fric;
+      document.getElementById('m4-ledger').innerHTML = renderM4Ledger();
       return;
     }
     const cellBtn = e.target.closest('[data-cell-subj]');
@@ -563,19 +889,6 @@
       state.activeCell = { subj: cellBtn.dataset.cellSubj, style: cellBtn.dataset.cellStyle };
       root.querySelectorAll('[data-cell-subj]').forEach(el => el.classList.toggle('active', el === cellBtn));
       document.getElementById('cell-detail').innerHTML = renderCellDetail(state.activeCell);
-      return;
-    }
-    const m4Btn = e.target.closest('[data-m4tab]');
-    if (m4Btn) {
-      state.m4Tab = m4Btn.dataset.m4tab;
-      root.querySelectorAll('[data-m4tab]').forEach(el => el.classList.toggle('active', el.dataset.m4tab === state.m4Tab));
-      document.getElementById('m4-body').innerHTML = renderM4Body();
-      return;
-    }
-    const fricBtn = e.target.closest('[data-fric]');
-    if (fricBtn) {
-      state.frictionFilter = fricBtn.dataset.fric;
-      document.getElementById('m4-body').innerHTML = renderM4Body();
       return;
     }
     const sortTh = e.target.closest('[data-sort]');
@@ -587,9 +900,7 @@
       return;
     }
     const rowHref = e.target.closest('[data-href]');
-    if (rowHref && !e.target.closest('a')) {
-      window.location.href = rowHref.dataset.href;
-    }
+    if (rowHref && !e.target.closest('a')) { window.location.href = rowHref.dataset.href; }
   });
 
   ['exp-subj', 'exp-tier', 'exp-style'].forEach(id => {

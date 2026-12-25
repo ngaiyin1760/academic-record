@@ -1305,3 +1305,29 @@ body.has-hub-nav {
   .ad-card h4, .pb-card h4 { font-size: 13px; }
   .rc-pill span, .ad-card small { font-size: 10.5px; }
 }
+
+
+/* ===== 7-Chart Institutional Diagnostic (#72) ===== */
+.diag-svg { width: 100%; height: auto; display: block; }
+.chart-canvas { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+.chart-cap { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--rule); font-size: 7px; color: var(--muted); }
+.diag-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .diag-two-col { grid-template-columns: minmax(0, 1fr); } }
+.diag-card { padding: 14px 16px; border: 1px solid var(--rule); background: var(--paper-4); min-width: 0; }
+.dc-head { margin-bottom: 8px; }
+.dc-head h3 { font-size: 13px; font-weight: 800; color: var(--ink); margin-top: 2px; }
+.legend-toggle-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.lg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.lg-ref { font-size: 7px; color: var(--muted); margin-left: auto; }
+.leg-inline i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.quad-callout { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 9px 11px; border: 1px solid var(--rule); border-left: 3px solid var(--ink); background: var(--paper-2); font-size: 8px; }
+.quad-callout small { display: block; font-size: 7px; color: var(--muted); margin-top: 2px; }
+.quad-tag { display: inline-flex; padding: 1px 6px; border-radius: 2px; background: #efebe0; color: var(--ink); font-size: 6.8px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.cc-code { display: inline-block; padding: 1px 4px; border: 1px solid var(--rule-strong); border-radius: 2px; background: var(--paper-2); color: var(--ink); font-family: inherit; font-size: 0.92em; font-weight: 700; }
+@media screen and (max-width: 480px) {
+  .diag-card { padding: 11px 10px; }
+  .chart-cap { font-size: 9px; }
+  .quad-callout { font-size: 10.5px; }
+  .quad-callout small { font-size: 9.5px; }
+  .rebound-svg { min-width: 540px; }
+}

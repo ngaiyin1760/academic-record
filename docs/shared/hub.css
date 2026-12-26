@@ -1331,3 +1331,39 @@ body.has-hub-nav {
   .quad-callout small { font-size: 9.5px; }
   .rebound-svg { min-width: 540px; }
 }
+
+
+/* ===== Economist-Style Insight Takeaways (#77) ===== */
+.cs-takeaways {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  background: var(--paper-4);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cs-takeaways li {
+  position: relative;
+  padding-left: 13px;
+  font-size: 8.6px;
+  line-height: 1.58;
+  color: var(--ink-soft);
+}
+.cs-takeaways li::before {
+  content: '▪';
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+.cs-takeaways strong { color: var(--ink); font-weight: 700; }
+.cs-mod .fig-title h2 { font-size: clamp(14px, 1.8vw, 18px); line-height: 1.28; }
+@media screen and (max-width: 480px) {
+  .cs-takeaways { padding: 10px 12px; gap: 7px; }
+  .cs-takeaways li { font-size: 11.5px; line-height: 1.52; }
+  .cs-mod .fig-title h2 { font-size: 14px; line-height: 1.3; }
+}

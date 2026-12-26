@@ -398,13 +398,13 @@
     const cumPts = PARETO_DRIVERS.map((d, i) => [L + slotW * i + slotW / 2, yR(d.cumPct)]);
     const cumPath = cumPts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
     const cumDots = cumPts.map((p, i) =>
-      `<circle cx="${p[0]}" cy="${p[1]}" r="4.2" fill="#faf8f2" stroke="#bf4d31" stroke-width="2"/>` +
-      `<text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700">${PARETO_DRIVERS[i].cumPct}%</text>`
+      `<circle cx="${p[0]}" cy="${p[1]}" r="4.2" fill="#faf8f2" stroke="#bf4d31" stroke-width="2" pointer-events="none"/>` +
+      `<text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="7.6" font-weight="700" pointer-events="none">${PARETO_DRIVERS[i].cumPct}%</text>`
     ).join('');
 
     return `<div class="chart-canvas"><svg class="diag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dual-axis friction root-cause Pareto chart">
       ${grid}${bars}
-      <path d="${cumPath}" fill="none" stroke="#bf4d31" stroke-width="2.1"/>
+      <path d="${cumPath}" fill="none" stroke="#bf4d31" stroke-width="2.1" pointer-events="none"/>
       ${cumDots}
       <text x="12" y="${(T + H - B) / 2}" text-anchor="middle" transform="rotate(-90 12 ${(T + H - B) / 2})" fill="#4f5a54" font-family="JetBrains Mono, monospace" font-size="7.5">Drag Occurrences</text>
       <text x="${W - 10}" y="${(T + H - B) / 2}" text-anchor="middle" transform="rotate(90 ${W - 10} ${(T + H - B) / 2})" fill="#bf4d31" font-family="JetBrains Mono, monospace" font-size="7.5">Cumulative %</text>
@@ -642,6 +642,27 @@
     </tr>`).join('') || `<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px">No matching courses.</td></tr>`;
   }
 
+  // Dynamic insight metrics for Economist-style action titles & 2-bullet takeaways
+  const posSubjs = SUBJ_STATS.filter(s => s.netDelta > 0);
+  const posMin = posSubjs.length ? Math.min(...posSubjs.map(s => s.netDelta)) : 0;
+  const posMax = posSubjs.length ? Math.max(...posSubjs.map(s => s.netDelta)) : 0;
+  const moatSubjs = SUBJ_STATS.filter(s => s.psRate >= BASELINE_PS && s.floorRate >= 75);
+  const bandMean = id => {
+    const ts = TERMS.filter(t => t.loadBand === id && t.assessedCount > 0 && t.psRate !== null);
+    return ts.length ? Math.round(ts.reduce((s, t) => s + t.psRate, 0) / ts.length) : 0;
+  };
+  const lightMean = bandMean('low'), stdMean = bandMean('standard'), heavyMean = bandMean('heavy'), ovlMean = bandMean('overload');
+  const top2Pareto = PARETO_DRIVERS.slice(0, 2);
+  const top2Share = top2Pareto[1] ? top2Pareto[1].cumPct : 0;
+  const ciWide = SUBJ_STATS.find(s => s.id === 'silicon-bio');
+  const quantPeak = SUBJ_STATS.find(s => s.id === 'quant-fin');
+  const mlPeak = SUBJ_STATS.find(s => s.id === 'ml-compute');
+  const emPeak = SUBJ_STATS.find(s => s.id === 'energy-mech');
+  const qdSubj = SUBJ_STATS.find(s => s.id === 'qual-design');
+  const watchCount = PLANNED_2027.filter(p => p.rating === 'watch').length;
+  const edgeCount = PLANNED_2027.length - watchCount;
+  const takeaways = (b1, b2) => `<ul class="cs-takeaways"><li>${b1}</li><li>${b2}</li></ul>`;
+
   // ===== RENDER FULL 8-MODULE DIAGNOSTIC TEAR SHEET =====
   root.innerHTML = `
     <header class="cs-header">
@@ -676,36 +697,44 @@
 
     <section class="fig cs-mod" id="mod-01">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">01</span><h2>Chart 1 · Net advantage vs. personal baseline (95% Wilson CI)</h2></div>
-        <div class="fig-note">Centered on ${BASELINE_PS}% overall Peak+Strong rate · click any subject</div>
+        <div class="fig-title"><span class="fig-no">01</span><h2>Four quant &amp; engineering subjects drive your repeatable edge (+${posMin} to +${posMax}pp)</h2></div>
+        <div class="fig-note">Chart 1 · Net advantage vs. ${BASELINE_PS}% baseline (95% Wilson CI)</div>
       </div>
       <div class="subj-score-layout">
         <div id="chart1-wrap">${renderChart1Diverging()}</div>
         <aside class="detail-panel subj-detail-panel" id="subj-detail">${renderSubjDetail(state.activeSubj)}</aside>
       </div>
+      ${takeaways(
+        `<strong>Statistically clear core:</strong> ${posSubjs.map(s => esc(s.short)).join(', ')} all beat your ${BASELINE_PS}% personal baseline; ${esc(strongestSubj.short)} leads at ${strongestSubj.psRate}% (${strongestSubj.ps}/${strongestSubj.asd.length}) with zero drags.`,
+        `<strong>Small-sample caution:</strong> ${esc(ciWide ? ciWide.short : 'Silicon/Bio')} carries the widest 95% Wilson CI (${ciWide ? Math.round(ciWide.ciLo) + '–' + Math.round(ciWide.ciHi) : '—'}%, n=${ciWide ? ciWide.asd.length : 0}) — treat as rubric sensitivity, not a permanent ceiling.`
+      )}
     </section>
 
     <section class="fig cs-mod" id="mod-02">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">02</span><h2>Charts 2 &amp; 3 · Capability radar &amp; reliability quadrant</h2></div>
-        <div class="fig-note">Separate broad consistency from small-sample noise</div>
+        <div class="fig-title"><span class="fig-no">02</span><h2>Sharp split: a ${moatSubjs.length}-subject Core Moat vs. a recurring qualitative/exam friction cluster</h2></div>
+        <div class="fig-note">Charts 2 &amp; 3 · Capability radar &amp; reliability quadrant</div>
       </div>
       <div class="diag-two-col">
         <div class="diag-card">
-          <div class="dc-head"><span class="eyebrow">CHART 2</span><h3>8-Axis Capability Radar</h3></div>
+          <div class="dc-head"><span class="eyebrow">CHART 2</span><h3>Capability Radar — ceiling spikes in Energy/Mech &amp; ML/Opt.</h3></div>
           <div id="chart2-wrap">${renderChart2Radar()}</div>
         </div>
         <div class="diag-card">
-          <div class="dc-head"><span class="eyebrow">CHART 3</span><h3>Strength × Reliability Quadrant</h3></div>
+          <div class="dc-head"><span class="eyebrow">CHART 3</span><h3>Reliability Quadrant — ${moatSubjs.length} of ${SUBJ_STATS.length} subjects sit in the Core Moat</h3></div>
           <div id="chart3-wrap">${renderChart3Quadrant()}</div>
         </div>
       </div>
+      ${takeaways(
+        `<strong>Peak ceiling concentration:</strong> ${esc(emPeak ? emPeak.short : 'Energy/Mech')} (${emPeak ? emPeak.peakRate : 0}% Peak) and ${esc(mlPeak ? mlPeak.short : 'ML / Opt.')} (${mlPeak ? mlPeak.peakRate : 0}% Peak) generate most top-tier finishes, while ${esc(quantPeak ? quantPeak.short : 'Quant Fin')} holds a strong ${quantPeak ? quantPeak.psRate : 0}% P+S floor.`,
+        `<strong>Consistent friction quadrant:</strong> ${esc(qdSubj ? qdSubj.short : 'Qual/Design')} sits furthest left-bottom (${qdSubj ? qdSubj.floorRate : 0}% floor, ${qdSubj ? qdSubj.psRate : 0}% P+S), confirming writing/history rubrics are the clearest repeating drag.`
+      )}
     </section>
 
     <section class="fig cs-mod" id="mod-03">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">03</span><h2>Chart 4 · Assessment-style lift dumbbell &amp; 8×4 matrix</h2></div>
-        <div class="fig-note">How grading format shifts Peak+Strong % inside the same subject family</div>
+        <div class="fig-title"><span class="fig-no">03</span><h2>Applied projects outperform exam-heavy &amp; qualitative courses by +${appliedEdge}pp</h2></div>
+        <div class="fig-note">Chart 4 · Assessment-style lift dumbbell &amp; 8×4 matrix</div>
       </div>
       <div class="diag-card" style="margin-bottom:14px">${renderChart4Dumbbell()}</div>
       <div class="cross-layout">
@@ -729,14 +758,22 @@
         </div>
         <aside class="detail-panel" id="cell-detail">${renderCellDetail(state.activeCell)}</aside>
       </div>
+      ${takeaways(
+        `<strong>Format beats topic:</strong> Overall, Applied/Project courses convert at ${appliedPs}% P+S and Quant/Mixed at ${quantPs}%, versus just ${examQualPs}% for exam-heavy and qualitative courses.`,
+        `<strong>Biggest swing inside the same field:</strong> Switching from unseen exams to project/modelling weight turns average-variance topics like Corporate Finance and Econ/Strategy into top-quartile finishes.`
+      )}
     </section>
 
     <section class="fig cs-mod" id="mod-04">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">04</span><h2>Chart 5 · Friction root-cause Pareto &amp; evidence ledger</h2></div>
-        <div class="fig-note">Decomposing all ${DRAG_COURSES.length} drag entries · click any bar to filter</div>
+        <div class="fig-title"><span class="fig-no">04</span><h2>Closed-book exams and qualitative rubrics drive most of your ${DRAG_COURSES.length} career drags</h2></div>
+        <div class="fig-note">Chart 5 · Friction root-cause Pareto &amp; evidence ledger</div>
       </div>
       <div class="diag-card">${renderChart5Pareto()}</div>
+      ${takeaways(
+        `<strong>Two drivers explain ${top2Share}% of drag tags:</strong> ${esc(top2Pareto[0].label)} (${top2Pareto[0].count}) and ${esc(top2Pareto[1].label)} (${top2Pareto[1].count}) account for the bulk of your ${DRAG_COURSES.length} career drags — including ${code('MFIN21')} (32%) and ${code('MFIN7')}/${code('MFIN9')}.`,
+        `<strong>Actionable takeaway:</strong> Specialized rubrics only trigger twice across Berkeley (${code('ENGIN 281')} 94.3%, ${code('ENGIN 222')} 90.7%) — click any Pareto bar above to isolate its exact courses.`
+      )}
       <div id="m4-ledger">${renderM4Ledger()}</div>
       <div class="adv-dis-grid" style="margin-top:16px">
         <div class="ad-col">
@@ -752,23 +789,31 @@
 
     <section class="fig cs-mod" id="mod-05">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">05</span><h2>Chart 6 · Workload compression vs. performance</h2></div>
-        <div class="fig-note">22 completed terms grouped into 4 concurrency bands exposing the bandwidth cliff</div>
+        <div class="fig-title"><span class="fig-no">05</span><h2>Performance drops monotonically with load: ${lightMean}% (Light) → ${ovlMean}% (Overload)</h2></div>
+        <div class="fig-note">Chart 6 · Workload compression across 22 completed terms</div>
       </div>
       <div class="diag-card">${renderChart6Workload()}</div>
+      ${takeaways(
+        `<strong>Clean bandwidth cliff:</strong> Average term P+S steps down every band — Light ${lightMean}% → Standard ${stdMean}% → Heavy ${heavyMean}% → Overload ${ovlMean}% — a ${lightMean - ovlMean}pp compression from stacking deadlines.`,
+        `<strong>Guardrail rule:</strong> Keep simultaneous heavy lab/IFA tracks at ≤2 per window; Light/Standard terms consistently eliminate multi-drag clusters.`
+      )}
     </section>
 
     <section class="fig cs-mod" id="mod-06">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">06</span><h2>Chart 7 · 15-year consistency control chart &amp; rolling trend</h2></div>
-        <div class="fig-note">Shaded baseline band (${Math.max(0, BASELINE_PS - 18)}–${Math.min(100, BASELINE_PS + 18)}%) · thick line = 3-term rolling average</div>
+        <div class="fig-title"><span class="fig-no">06</span><h2>Long-term trend climbs upward — and every dip rebounds the very next term</h2></div>
+        <div class="fig-note">Chart 7 · Shaded baseline (${Math.max(0, BASELINE_PS - 18)}–${Math.min(100, BASELINE_PS + 18)}%) · 3-term rolling average</div>
       </div>
       ${renderChart7Control()}
+      ${takeaways(
+        `<strong>Consistent upward trajectory:</strong> The 3-term rolling average climbed from ~40–50% during early HKU terms to 80–100% across MDASC Y2–Y3 and UC Berkeley MAS-E.`,
+        `<strong>Proven self-correction:</strong> Every single sub-45% dip (HKU Y2S1 33%, MFin Michaelmas crunch, ${code('ENGIN 281')} spring dip) rebounded sharply the immediately following term.`
+      )}
     </section>
 
     <section class="fig cs-mod" id="mod-07">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">07</span><h2>Improvement roadmap &amp; Spring 2027 risk forecast</h2></div>
+        <div class="fig-title"><span class="fig-no">07</span><h2>Spring 2027 plan: lean on 218/253/Capstone edge; pre-audit 280A &amp; 281A rubrics</h2></div>
         <div class="fig-note">Planned concurrency: ${esc(DATA.springConcurrency || 'peak 3 concurrent')}</div>
       </div>
       <div class="playbook-grid" style="margin-bottom:14px">
@@ -793,11 +838,15 @@
           </tr>`;
         }).join('')}</tbody>
       </table></div>
+      ${takeaways(
+        `<strong>${edgeCount} High-Edge launches:</strong> ${code('ENGIN 218')}, ${code('ENGIN 253')}, and ${code('ENGIN 296MS')} sit inside your 80–100% P+S applied engineering/modelling lane — front-load ${code('218')} while it runs solo.`,
+        `<strong>${watchCount} Watch-List courses:</strong> ${code('ENGIN 280A')} and ${code('ENGIN 281A')} (50% assessment weight) overlap the 3-concurrent peak — run rubric checks in week 1 and timed drills 14 days before assessments.`
+      )}
     </section>
 
     <section class="fig cs-mod" id="mod-08">
       <div class="fig-head">
-        <div class="fig-title"><span class="fig-no">08</span><h2>Cross-subject course explorer</h2></div>
+        <div class="fig-title"><span class="fig-no">08</span><h2>Explore all ${COURSES.length} verified courses by subject, tier, or assessment style</h2></div>
         <div class="fig-note" id="exp-summary"></div>
       </div>
       <div class="exp-toolbar">

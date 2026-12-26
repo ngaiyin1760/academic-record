@@ -3,7 +3,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'study-record-v8';
+const CACHE_NAME = 'study-record-v9';
 
 const PRECACHE_PATHS = [
   './',
@@ -18,9 +18,9 @@ const PRECACHE_PATHS = [
   './favicon.ico?v=5',
   './shared/study-styles.css',
   './shared/study-mobile.css',
-  './shared/hub.css?v=7',
+  './shared/hub.css?v=8',
   './shared/degree-app.js',
-  './shared/analytics-app.js?v=7',
+  './shared/analytics-app.js?v=8',
   './shared/hub-shell.js',
   './fonts/JetBrainsMono-Variable.woff2',
   './fonts/JetBrainsMono-Variable-Italic.woff2',

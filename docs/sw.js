@@ -3,7 +3,7 @@
  */
 'use strict';
 
-const CACHE_NAME = 'study-record-v10';
+const CACHE_NAME = 'study-record-v11';
 
 const PRECACHE_PATHS = [
   './',
